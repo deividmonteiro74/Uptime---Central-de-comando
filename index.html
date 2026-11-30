@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <style>
 /* =====================================================================
    Uptime · sistema visual v5 (ver DESIGN-SYSTEM.md)
@@ -261,7 +261,7 @@ dialog::backdrop{background:#03060ccc;backdrop-filter:blur(4px)}
 .dlg h3{margin:0;font-stretch:125%;font-weight:740;font-size:var(--t-h2);letter-spacing:-.02em}
 .dlg p{margin:-8px 0 0;color:var(--mute);font-size:14px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.kind{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kind{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .kind label{border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;display:grid;gap:2px;background:#0f1a2e}
 .kind label span{font-size:12.5px;color:var(--mute)}
 .kind input{position:absolute;opacity:0;pointer-events:none}
@@ -413,7 +413,8 @@ dialog::backdrop{background:#03060ccc;backdrop-filter:blur(4px)}
   <form class="dlg" id="devForm" method="dialog" novalidate>
     <h3 id="devTitle">Novo equipamento</h3>
     <div class="kind" role="radiogroup" aria-label="Tipo">
-      <label><input type="radio" name="kind" value="vnc" checked><b>Computador VNC</b><span>A central mostra a tela dele</span></label>
+      <label><input type="radio" name="kind" value="pc" checked><b>Computador</b><span>Só o IP; prévia da página, se houver</span></label>
+      <label><input type="radio" name="kind" value="vnc"><b>Computador com VNC</b><span>Foto da tela real (precisa da senha VNC)</span></label>
       <label><input type="radio" name="kind" value="tv"><b>Smart TV</b><span>Samsung ou LG na rede</span></label>
     </div>
     <div class="grid2">
@@ -424,7 +425,7 @@ dialog::backdrop{background:#03060ccc;backdrop-filter:blur(4px)}
       <div class="field"><label for="fPort">Porta (deixe vazio para a padrão)</label><input id="fPort" type="number" min="1" max="65535"></div>
       <div class="field"><label for="fMon">Nome do monitoramento</label><input id="fMon" placeholder="Linha 1"></div>
     </div>
-    <div class="field tvonly"><label for="fUrl">Página que a TV deve mostrar</label><input id="fUrl" placeholder="https://" inputmode="url"></div>
+    <div class="field urlfield"><label for="fUrl" id="fUrlLbl">Página que a TV deve mostrar</label><input id="fUrl" placeholder="https://" inputmode="url"></div>
     <label class="chk tvonly"><input type="checkbox" id="fAuto"><div>Abrir sozinho quando a TV ligar<span>O agente abre a página acima assim que a TV aparece na rede.</span></div></label>
     <p class="err" id="devErr" role="alert"></p>
     <div class="dlg-acts"><button class="btn quiet" type="button" data-close="dlgDevice">Cancelar</button><button class="btn primary" id="devSave" value="save">Cadastrar</button></div>
@@ -454,7 +455,9 @@ dialog::backdrop{background:#03060ccc;backdrop-filter:blur(4px)}
 <div id="toast" role="status"></div>
 
 <script>
-// Cole aqui os dados do seu projeto (Project Settings › API). A anon key é pública por design.
+// Cole aqui os dados do seu projeto (Project Settings › API Keys).
+// Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
+// NUNCA coloque aqui a Secret key (sb_secret_...).
 const SUPABASE_URL = "https://bafcsrbxzaqtmaztshet.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_No979DjOhHJXNfkLZm7VSQ_gc8Ji1xI";
 
@@ -667,7 +670,7 @@ let tick = null, loadT = null, booted = false, rot = 0, maxRot = 0, angles = {},
 const urlCache = {}; const prevState = {}; const events = [];
 
 const isAdmin = () => me && me.role === "admin";
-const typeLabel = d => d.kind === "vnc" ? "Computador VNC" : `Smart TV${d.brand ? " " + BRAND[d.brand] : ""}`;
+const typeLabel = d => d.kind === "vnc" ? "Computador com VNC" : d.kind === "pc" ? "Computador" : `Smart TV${d.brand ? " " + BRAND[d.brand] : ""}`;
 function when(iso){
   if (!iso) return "Nenhuma ainda";
   const d = new Date(iso), hoje = new Date(), h = hhmm(d);
@@ -675,7 +678,8 @@ function when(iso){
 }
 function stateOf(d){
   if (!d.enabled) return ["disabled", "Desabilitado"];
-  if (!d.last_seen || Date.now() - new Date(d.last_seen) > 180000) return ["stale", "Agente sem sinal"];
+  if (!d.last_seen) return ["unknown", "Aguardando o agente"]; // recém-cadastrado: o agente ainda não testou
+  if (Date.now() - new Date(d.last_seen) > 180000) return ["stale", "Agente sem sinal"];
   return d.status === "online" ? ["online", "No ar"] : d.status === "offline" ? ["offline", "Sem conexão"] : ["unknown", "Aguardando"];
 }
 function toast(t){ const e = $("#toast"); e.textContent = t; e.classList.add("show"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("show"), 4200); }
@@ -735,7 +739,9 @@ function screenMsg(d, st){
   if (st === "disabled") return `<b>${esc(d.name)}</b>Desabilitado na central`;
   if (st === "offline") return urlCache[d.id] ? "Sem conexão. Esta é a última imagem." : `<b>${esc(d.name)}</b>Sem conexão`;
   if (st === "stale") return `<b>${esc(d.name)}</b>O agente não responde há mais de 3 minutos`;
+  if (st === "unknown" && !d.last_seen) return `<b>${esc(d.name)}</b>Aguardando o agente testar este painel (até 1 minuto)`;
   if (d.kind === "tv" && !d.monitor_url) return `<b>${esc(d.name)}</b>Cadastre a página que esta TV deve mostrar`;
+  if (d.kind === "pc" && !d.monitor_url) return `<b>${esc(d.name)}</b>Só a situação (ligado ou desligado). Para ver a prévia, cadastre a página que ele mostra.`;
   return `<b>${esc(d.name)}</b>Sem imagem ainda`;
 }
 // gira até a tela escolhida quando ela está longe do centro (sempre no celular)
@@ -840,7 +846,7 @@ function renderPanel(){
   const d = devices.find(x => x.id === selId);
   $("#pBody").hidden = !d; $("#pEmpty").hidden = !!d || !devices.length;
   if (!d) return;
-  const [st, label] = stateOf(d), tv = d.kind === "tv", c = urlCache[d.id];
+  const [st, label] = stateOf(d), tv = d.kind === "tv", pc = d.kind === "pc", c = urlCache[d.id];
   const big = c && (c.full || c.thumb);
   $("#pv").innerHTML = big && d.enabled ? `<img src="${esc(big)}" alt="Tela de ${esc(d.name)}" data-act="zoom" data-id="${d.id}">` : `<div class="msg">${screenMsg(d, st)}</div>`;
   $("#pLamp").className = `lamp ${st}`; $("#pName").textContent = d.name;
@@ -849,8 +855,9 @@ function renderPanel(){
     ["Tipo", esc(typeLabel(d))],
     ["Endereço na rede", esc(d.address ? d.address + (d.port ? ":" + d.port : "") : "Sem IP cadastrado")],
     ["Monitoramento", esc(d.monitor_name || "Sem nome")],
-    [tv ? "Última prévia" : "Última imagem", when(d.shot_at)],
+    [tv || pc ? "Última prévia" : "Última imagem", when(d.shot_at)],
   ];
+  if (pc) facts.push(["Página", urlOk(d.monitor_url) ? `<a href="${esc(d.monitor_url)}" target="_blank" rel="noopener">${esc(d.monitor_url.replace(/^https?:\/\//, ""))}</a>` : "Não cadastrada (só a situação)", "full"]);
   if (tv) {
     facts.push(["Página da TV", urlOk(d.monitor_url) ? `<a href="${esc(d.monitor_url)}" target="_blank" rel="noopener">${esc(d.monitor_url.replace(/^https?:\/\//, ""))}</a>` : "Não cadastrada", "full"]);
     facts.push(["Ao ligar a TV", d.auto_open ? "Abre a página sozinha" : "Não faz nada", "full"]);
@@ -859,8 +866,12 @@ function renderPanel(){
   const id = d.id;
   $("#pMain").innerHTML = tv
     ? `<button class="btn primary" data-act="open_tv" data-id="${id}">Abrir na TV</button><button class="btn" data-act="screenshot" data-id="${id}">Atualizar prévia</button><button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`
+    : pc
+    ? (d.monitor_url ? `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar prévia</button>` : "") + `<button class="btn${d.monitor_url ? "" : " primary"}" data-act="check" data-id="${id}">Testar conexão</button>`
     : `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar tela</button><button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`;
-  $("#pNote").hidden = !tv; $("#pNote").textContent = tv ? "A prévia é a página que esta TV deve mostrar, aberta no PC da empresa." : "";
+  const nota = tv ? "A prévia é a página que esta TV deve mostrar, aberta no PC da empresa."
+    : pc && d.monitor_url ? "A prévia é a página que este computador deve mostrar, aberta no PC da empresa. Para ver a tela real, use o tipo Computador com VNC." : "";
+  $("#pNote").hidden = !nota; $("#pNote").textContent = nota;
   $("#pAdmin").hidden = !isAdmin();
   if (isAdmin()) $("#pAdmin").innerHTML = `<button class="btn quiet" data-act="edit" data-id="${id}">Editar</button><button class="btn quiet" data-act="toggle" data-id="${id}">${d.enabled ? "Desabilitar" : "Habilitar"}</button><button class="btn quiet danger" data-act="del" data-id="${id}">Excluir</button>`;
 }
@@ -981,13 +992,18 @@ document.addEventListener("click", async e => {
 
 /* ---------- cadastro ---------- */
 const kindNow = () => document.querySelector('input[name="kind"]:checked').value;
-function syncKind(){ $$(".tvonly").forEach(e => e.hidden = kindNow() !== "tv"); }
+function syncKind(){
+  const k = kindNow();
+  $$(".tvonly").forEach(e => e.hidden = k !== "tv");
+  $$(".urlfield").forEach(e => e.hidden = k === "vnc");
+  $("#fUrlLbl").textContent = k === "tv" ? "Página que a TV deve mostrar" : "Página que este computador mostra (opcional: sem ela, só a situação)";
+}
 $$('input[name="kind"]').forEach(r => r.addEventListener("change", syncKind));
 function openDevice(d){
   editingId = d ? d.id : null;
   $("#devTitle").textContent = d ? `Editar ${d.name}` : "Novo equipamento";
   $("#devSave").textContent = d ? "Salvar alterações" : "Cadastrar";
-  document.querySelector(`input[name="kind"][value="${d ? d.kind : "vnc"}"]`).checked = true;
+  document.querySelector(`input[name="kind"][value="${d ? d.kind : "pc"}"]`).checked = true;
   $("#fName").value = d ? d.name : ""; $("#fBrand").value = d && d.brand ? d.brand : "";
   $("#fAddr").value = d ? d.address || "" : ""; $("#fPort").value = d && d.port ? d.port : "";
   $("#fMon").value = d ? d.monitor_name || "" : ""; $("#fUrl").value = d ? d.monitor_url || "" : "";
@@ -1000,10 +1016,10 @@ $("#devForm").addEventListener("submit", async e => {
   e.preventDefault();
   const err = t => { $("#devErr").textContent = t; };
   const name = $("#fName").value.trim(), kind = kindNow(), tv = kind === "tv";
-  const monitor_url = tv ? $("#fUrl").value.trim() : "";
+  const monitor_url = kind !== "vnc" ? $("#fUrl").value.trim() : "";
   if (!name) return err("Dê um nome ao equipamento.");
   if (tv && !$("#fBrand").value) return err("Escolha a marca da TV.");
-  if (monitor_url && !urlOk(monitor_url)) return err("A página da TV precisa começar com http:// ou https://");
+  if (monitor_url && !urlOk(monitor_url)) return err("O endereço da página precisa começar com http:// ou https://");
   const row = { name, kind, address: $("#fAddr").value.trim(), port: $("#fPort").value ? +$("#fPort").value : null,
     monitor_name: $("#fMon").value.trim(), brand: tv ? $("#fBrand").value : null, monitor_url, auto_open: tv && $("#fAuto").checked };
   const { data, error } = editingId
