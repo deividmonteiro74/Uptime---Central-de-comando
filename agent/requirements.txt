@@ -1,0 +1,8 @@
+requests>=2.31
+Pillow>=10.0
+vncdotool>=1.2.0
+cryptography>=42.0
+playwright>=1.45
+samsungtvws>=2.6
+pywebostv>=0.8.9
+ws4py>=0.6.0
