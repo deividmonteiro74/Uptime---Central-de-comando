@@ -73,6 +73,1387 @@ button,input,select{font:inherit;color:inherit}
   transition:border-color var(--m-fast);
 }
 .field input:focus,.field select:focus{border-color:var(--amber);outline:none}
+.field-in{background:#0a1222;border:1px solid var(--line);border-radius:var(--r-control);padding:10px 12px;width:100%}
+.field-in:focus{border-color:var(--amber);outline:none}
+.err{color:var(--bad);font-size:13.5px;min-height:20px;margin:0}
+.mark{display:inline-flex;align-items:center;gap:12px}
+.mark .word{font-stretch:125%;font-weight:820;font-size:21px;letter-spacing:-.02em;display:inline-flex;align-items:center;gap:10px}
+.mark .sub{color:var(--mute);font-size:var(--t-small)}
+
+/* =====================================================================
+   ENTRADA: cena da rede
+   ===================================================================== */
+#room{position:fixed;inset:0;overflow:hidden;background:radial-gradient(80% 70% at 64% 40%,#13213f 0%,var(--night) 70%)}
+#net{position:absolute;inset:0;width:100%;height:100%;display:block;transition:opacity var(--m-slow) var(--ease)}
+#room.leaving #net{opacity:0}
+#room.leaving .login,#room.leaving .rtop{opacity:0;transform:translateY(8px)}
+#room.leaving .readout,#room.leaving .credit{opacity:0}
+.credit{transition:opacity var(--m-base)}
+.rtop{
+  position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:center;
+  padding:var(--s-5) clamp(20px,4vw,56px); transition:opacity var(--m-base),transform var(--m-base);
+}
+.clock{font-size:var(--t-small);color:var(--mute)}
+.clock b{color:var(--ink);font-weight:600;font-size:15px;margin-left:6px}
+.login{
+  position:absolute; left:clamp(20px,4vw,56px); bottom:clamp(24px,7vh,72px); width:min(420px,calc(100vw - 40px));
+  display:grid; gap:var(--s-4); transition:opacity var(--m-base),transform var(--m-base);
+}
+.login h1{font-stretch:125%;font-weight:780;font-size:var(--t-display);line-height:1.02;letter-spacing:-.03em;margin:0 0 var(--s-1)}
+.login .lede{color:var(--mute);margin:0 0 var(--s-2);max-width:36ch}
+.loginbox{
+  background:#0d1628e6; border:1px solid var(--line); border-radius:var(--r-panel); padding:var(--s-5);
+  display:grid; gap:var(--s-4); box-shadow:var(--e-2); backdrop-filter:blur(10px);
+}
+.loginbox .btn.primary{padding:12px 16px;font-size:15.5px}
+.readout{
+  position:absolute; right:clamp(20px,4vw,56px); bottom:clamp(24px,7vh,72px); margin:0;
+  display:grid; grid-template-columns:auto auto; gap:6px 18px; font-size:var(--t-small); color:var(--mute);
+  transition:opacity var(--m-base);
+}
+.readout dt{color:var(--dim)}
+.readout dd{margin:0;color:var(--ink);display:flex;align-items:center;gap:8px}
+.readout .lamp{width:7px;height:7px}
+.credit{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:var(--dim);font-size:var(--t-micro)}
+
+/* =====================================================================
+   CENTRAL
+   ===================================================================== */
+#app{
+  position:fixed; inset:0; display:grid;
+  grid-template-columns:minmax(0,1fr) var(--panel-w); grid-template-rows:var(--hud-h) minmax(0,1fr);
+}
+.hud{
+  grid-area:1/1/2/3; z-index:4; display:flex; align-items:center; gap:var(--s-5);
+  padding:0 clamp(16px,2.4vw,28px); background:linear-gradient(180deg,#070c18f0,#070c18b0); border-bottom:1px solid #1a2744;
+}
+.hud .mark{margin-right:var(--s-2)}
+.status{display:flex;align-items:center;gap:var(--s-5);color:var(--mute);font-size:var(--t-small)}
+.status span{display:flex;align-items:center;gap:8px}
+.status b{color:var(--ink);font-weight:650;font-size:15px}
+.hud .spacer{flex:1}
+.seg{display:inline-flex;background:#0a1222;border:1px solid var(--line);border-radius:var(--r-pill);padding:3px}
+.seg button{background:none;border:0;padding:6px 14px;border-radius:var(--r-pill);cursor:pointer;color:var(--mute);font-weight:560}
+.seg button[aria-pressed=true]{background:var(--raised);color:var(--ink)}
+.tools{display:flex;gap:var(--s-2);position:relative;align-items:center}
+.menu{
+  position:absolute; right:0; top:calc(100% + 10px); min-width:230px; background:var(--surface);
+  border:1px solid var(--line); border-radius:var(--r-panel); padding:6px; box-shadow:var(--e-2); z-index:10;
+}
+.menu p{margin:6px 10px 8px;color:var(--mute);font-size:12.5px;line-height:1.4;word-break:break-all}
+.menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:6px;cursor:pointer}
+.menu button:hover{background:var(--raised)}
+
+/* ---------- sala 3D ---------- */
+.room3d{grid-area:1/1/3/2;position:relative;overflow:hidden}
+.stage{
+  position:absolute; inset:0; overflow:hidden; perspective-origin:50% 44%;
+  background:
+    radial-gradient(50% 40% at 50% 30%,#1c3058 0%,transparent 70%),
+    radial-gradient(70% 30% at 50% 100%,#0f1a33 0%,transparent 70%),
+    linear-gradient(180deg,var(--deep) 0%,#0a1224 66%,var(--night) 100%);
+  touch-action:pan-y; user-select:none; cursor:grab;
+}
+.stage.dragging{cursor:grabbing}
+/* bordas do mural somem no escuro: a parede continua para os lados */
+.stage{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 9%,#000 91%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 9%,#000 91%,transparent 100%)}
+.stage .floorline{position:absolute;left:0;right:0;top:var(--floor,78%);height:1px;background:linear-gradient(90deg,transparent,#2b3d62 25%,#2b3d62 75%,transparent)}
+.stage .floor{position:absolute;left:0;right:0;top:var(--floor,78%);bottom:0;background:linear-gradient(180deg,#0b1428 0%,var(--night) 100%)}
+.wall{
+  position:absolute; inset:0; transform-style:preserve-3d; pointer-events:none;
+  transform:rotateX(var(--tilt,-2deg)) translateZ(calc(var(--R,600px) - var(--d,0px))) rotateY(var(--rot,0deg));
+  transition:transform var(--m-slow) var(--ease);
+}
+.stage.dragging .wall{transition:none}
+.scr{
+  position:absolute; left:50%; top:var(--top,53%); width:var(--sw,280px); pointer-events:auto;
+  margin-left:calc(var(--sw,280px) / -2); margin-top:calc(var(--sh,200px) / -2);
+  transform:rotateY(var(--a,0deg)) translateZ(calc(var(--R,600px) * -1)) translateY(var(--y,0px));
+  transition:transform .5s var(--ease); backface-visibility:hidden; cursor:pointer; outline:none;
+}
+.scr.sel{transform:rotateY(var(--a,0deg)) translateZ(calc(var(--R,600px) * -1 + 34px)) translateY(var(--y,0px))}
+.plate{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 2px 7px;font-size:var(--t-micro)}
+.plate b{font-stretch:118%;font-weight:640;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plate span{color:var(--mute);white-space:nowrap}
+.scr.offline .plate span{color:var(--bad)} .scr.online .plate span{color:var(--ok)}
+.bezel{
+  background:var(--bezel); border-radius:7px; padding:6px 6px 14px; position:relative;
+  box-shadow:0 1px 0 #2a3654 inset,0 0 0 1px #000,0 22px 40px -22px #000;
+}
+.scr.lastrow .bezel{-webkit-box-reflect:below 10px linear-gradient(transparent 62%,#ffffff1c)}
+.scr.sel .bezel{box-shadow:0 0 0 2px var(--amber),0 0 40px -6px #f4ab3d55,0 24px 60px -20px #000}
+.scr:focus-visible .bezel{box-shadow:0 0 0 2px var(--amber),0 0 0 6px #f4ab3d33}
+.bezel .lamp{position:absolute;left:50%;bottom:4px;width:6px;height:6px;margin-left:-3px;box-shadow:none}
+.glass{aspect-ratio:16/9;border-radius:3px;overflow:hidden;position:relative;background:#060a12;display:grid;place-items:center}
+.glass img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.glass.has img{display:block}
+.glass::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,#ffffff12 0%,#ffffff05 34%,transparent 35%)}
+.msg{position:relative;text-align:center;padding:0 12%;color:var(--dim);font-size:12px;line-height:1.35}
+.msg b{display:block;font-stretch:125%;font-weight:700;color:#3c4b66;font-size:clamp(13px,1.15vw,17px);margin-bottom:4px}
+.glass.has .msg{display:none}
+.scr.offline .glass img{filter:grayscale(1) brightness(.45)}
+.scr.offline .glass.has .msg{display:block;color:#ffb3aa;background:#1a0d12cc;padding:6px 12px;border-radius:4px}
+.scr.offline .glass.has .msg b{display:none}
+.scr.disabled .glass{background:#020407}
+.scr.disabled .glass img{display:none}
+.scr.disabled .msg{display:block!important}
+@media (prefers-reduced-motion:no-preference){
+  .scr.boot .bezel{animation:poweron .9s calc(var(--i,0) * 70ms + 200ms) both}
+  @keyframes poweron{0%{filter:brightness(0)}55%{filter:brightness(1.4)}100%{filter:brightness(1)}}
+}
+@media (prefers-reduced-motion:reduce){.wall,.scr,#net{transition:none}}
+.wallhint{position:absolute;left:0;right:0;bottom:18px;text-align:center;color:var(--dim);font-size:12.5px;margin:0;pointer-events:none}
+.empty{position:absolute;inset:var(--hud-h) 0 0;display:grid;place-items:center;text-align:center;padding:24px}
+.empty div{max-width:38ch}
+.empty b{display:block;font-stretch:125%;font-weight:720;font-size:24px;margin-bottom:6px}
+.empty p{color:var(--mute);margin:0 0 16px}
+
+/* ---------- lista (sobre a sala) ---------- */
+.listview{position:absolute;inset:var(--hud-h) 0 0;overflow:auto;background:#070c18e8;backdrop-filter:blur(6px);padding:var(--s-5) clamp(16px,2.4vw,28px)}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{color:var(--mute);font-weight:500;font-size:12.5px;text-align:left;padding:8px 12px;border-bottom:1px solid var(--line)}
+td{padding:12px;border-bottom:1px solid #1c2a47;vertical-align:middle}
+tr.pick{cursor:pointer}
+tr.pick:hover td{background:#121d36}
+tr.pick.sel td{background:#182543}
+td.nm{font-weight:600;font-stretch:112%}
+td.nm span{display:inline-flex;align-items:center;gap:10px}
+.st-online{color:var(--ok)} .st-offline{color:var(--bad)} .st-stale,.st-unknown,.st-disabled{color:var(--mute)}
+td .m{color:var(--mute)}
+
+/* ---------- painel lateral ---------- */
+.panel{
+  grid-area:2/2/3/3; z-index:3; overflow:auto; background:linear-gradient(180deg,var(--surface),#0e172b);
+  border-left:1px solid #1d2b4a; padding:var(--s-5) var(--s-5) var(--s-4); display:flex; flex-direction:column; gap:var(--s-5);
+}
+.pv{
+  aspect-ratio:16/9; border-radius:var(--r-panel); overflow:hidden; background:#060a12; position:relative;
+  box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px #222f4a; display:grid; place-items:center; margin:7px 7px 0;
+}
+.pv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.pv .msg b{color:#46567a}
+.p-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.p-head h2{margin:0;font-stretch:125%;font-weight:760;font-size:var(--t-h1);letter-spacing:-.025em;line-height:1.1;min-width:0;overflow-wrap:anywhere}
+.p-state{font-size:14px;font-weight:600}
+.p-state.st-stale,.p-state.st-unknown,.p-state.st-disabled{color:var(--mute)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;margin:var(--s-4) 0 0}
+.facts div{min-width:0}
+.facts dt{color:var(--mute);font-size:12.5px;margin-bottom:2px}
+.facts dd{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.facts .full{grid-column:1/-1}
+.facts a{color:var(--signal);text-decoration:none}.facts a:hover{text-decoration:underline}
+.acts{display:flex;gap:var(--s-2);flex-wrap:wrap}
+.acts.admin{padding-top:var(--s-3);border-top:1px solid #22304e}
+.note{color:var(--mute);font-size:var(--t-small);margin:-8px 0 0}
+.log{margin-top:auto;border-top:1px solid #22304e;padding-top:var(--s-4)}
+.log h3{margin:0 0 var(--s-2);font-size:var(--t-small);font-weight:600;color:var(--mute)}
+.log ol{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:var(--t-micro)}
+.log li{display:grid;grid-template-columns:44px 1fr;gap:8px;color:var(--mute);line-height:1.4}
+.log time{color:var(--dim)}
+.log li.bad span{color:#ffb3aa} .log li.ok span{color:#b4ecc9}
+.p-empty{color:var(--mute);margin:auto 0;text-align:center}
+
+/* ---------- diálogos e aviso ---------- */
+dialog{
+  background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:var(--r-sheet); padding:0;
+  width:min(560px,calc(100vw - 24px)); box-shadow:var(--e-3);
+}
+dialog::backdrop{background:#03060ccc;backdrop-filter:blur(4px)}
+.dlg{padding:var(--s-5);display:grid;gap:var(--s-4)}
+.dlg h3{margin:0;font-stretch:125%;font-weight:740;font-size:var(--t-h2);letter-spacing:-.02em}
+.dlg p{margin:-8px 0 0;color:var(--mute);font-size:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.kind{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kind label{border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;display:grid;gap:2px;background:#0f1a2e}
+.kind label span{font-size:12.5px;color:var(--mute)}
+.kind input{position:absolute;opacity:0;pointer-events:none}
+.kind label:has(input:checked){border-color:var(--amber);background:#2a2214}
+.kind label:has(input:focus-visible){outline:2px solid var(--amber);outline-offset:2px}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}
+.chk input{margin-top:3px;accent-color:var(--amber)}
+.chk span{color:var(--mute);display:block;font-size:12.5px}
+.dlg-acts{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
+.hint{font-size:12.5px;color:var(--dim);margin:0;line-height:1.4}
+.hint.ok{color:#9fe3bd}
+.fgroup{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#0f1a2e}
+.fgroup > b{font-size:var(--t-small);font-weight:600}
+.live{display:none;align-items:center;gap:7px;font-size:12.5px;color:#ffd08a;font-weight:600}
+.live.on{display:inline-flex}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 3px #f4ab3d33}
+@media (prefers-reduced-motion:no-preference){.live.on i{animation:blink 1.6s ease-in-out infinite}@keyframes blink{50%{opacity:.35}}}
+.live.paused{display:inline-flex;color:var(--mute);cursor:pointer;font-weight:500}
+.live.paused i{background:var(--idle);box-shadow:none;animation:none}
+
+/* ---------- controle remoto ---------- */
+#dlgCtrl{width:min(1320px,97vw);max-height:96vh}
+.ctrl{display:grid;gap:var(--s-3);padding:var(--s-4) var(--s-5) var(--s-5)}
+.ctrl-top{display:flex;align-items:center;gap:var(--s-3);flex-wrap:wrap}
+.ctrl-top h3{margin:0;font-stretch:125%;font-weight:740;font-size:var(--t-h2);letter-spacing:-.02em;margin-right:auto}
+.ctrl-st{font-size:var(--t-small);color:var(--mute);display:flex;align-items:center;gap:8px}
+.ctrl-st.busy::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--amber);border-right-color:transparent;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ctrl-st.busy::before{animation:none}}
+.ctrl-view{position:relative;justify-self:center;line-height:0;background:#000;border-radius:var(--r-control);box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px #222f4a;margin:7px}
+.ctrl-view img{display:block;max-width:100%;max-height:62vh;width:auto;height:auto;cursor:crosshair;border-radius:4px;user-select:none;-webkit-user-drag:none}
+.ctrl-view.busy img{cursor:progress}
+.ctrl-dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid var(--amber);box-shadow:0 0 0 4px #f4ab3d40;pointer-events:none}
+.ctrl-bar{display:flex;gap:var(--s-2);flex-wrap:wrap;align-items:center}
+.ctrl-bar .lbl{font-size:var(--t-small);color:var(--mute);margin-right:2px}
+.ctrl-bar input[type=text]{flex:1 1 220px;background:#0a1222;border:1px solid var(--line);border-radius:var(--r-control);padding:9px 12px;min-width:0}
+.ctrl-bar input[type=text]:focus{border-color:var(--amber);outline:none}
+.ctrl-bar .btn{padding:7px 12px}
+.ctrl-hint{font-size:12.5px;color:var(--dim);margin:0}
+#dlgZoom{width:min(1400px,96vw);background:#000;border-color:#000}
+#dlgZoom img{display:block;width:100%;height:auto}
+#dlgZoom form{position:absolute;top:10px;right:10px}
+#toast{
+  position:fixed; left:50%; bottom:22px; z-index:50; max-width:min(480px,calc(100vw - 24px));
+  background:#0a1222f5; border:1px solid var(--line); border-left:3px solid var(--amber); border-radius:var(--r-control);
+  padding:11px 16px; font-size:14px; box-shadow:var(--e-2);
+  opacity:0; transform:translate(-50%,8px); pointer-events:none; transition:opacity .2s,transform .2s;
+}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- responsivo ---------- */
+@media (max-width:1180px){ :root{--panel-w:360px} .status .agent-txt{display:none} .hud .sub{display:none} }
+@media (max-width:900px){
+  body{overflow:auto}
+  #app{position:static;display:block;min-height:100dvh}
+  .hud{position:sticky;top:0;height:var(--hud-h);gap:var(--s-3);flex-wrap:nowrap}
+  .room3d{height:min(58vh,440px)}
+  .stage{inset:0}
+  .empty,.listview{inset:0}
+  .room3d.listing{height:auto;min-height:50vh;overflow:visible}
+  .room3d.listing .listview{position:static}
+  .panel{border-left:0;border-top:1px solid #1d2b4a}
+  .hud .seg{display:none}
+  .mviews{display:flex!important}
+  thead{display:none}
+  table,tbody,tr,td{display:block}
+  tr.pick{padding:10px 0;border-bottom:1px solid #1c2a47}
+  td{border:0;padding:2px 4px}
+  td.ip,td.mon{display:none}
+  .grid2{grid-template-columns:1fr}
+  .readout{display:none}
+  .login{position:relative;left:auto;bottom:auto;margin:38vh auto 0;width:auto;padding:0 20px}
+  .login h1{font-size:34px}
+  #room{overflow:auto}
+  .credit{position:relative;bottom:auto;padding:28px 0 20px}
+  .rtop .sub,.clock-l{display:none}
+  .hud .sub{display:none}
+  #btnOpenAll{display:none}
+}
+@media (max-width:520px){ .hud .status .cnt-label{display:none} .btn{padding:9px 12px} #btnNew{display:none} }
+.mviews{display:none;width:max-content;margin:0 auto}
+</style>
+</head>
+<body>
+
+<!-- ============================ ENTRADA ============================ -->
+<div id="room" hidden>
+  <canvas id="net" aria-hidden="true"></canvas>
+  <div class="rtop">
+    <div class="mark"><span class="word"><i class="lamp amber"></i>Uptime</span><span class="sub">Central de controle</span></div>
+    <div class="clock" aria-live="off"><span class="clock-l">Horário</span><b id="clock">--:--:--</b></div>
+  </div>
+  <form class="login" id="loginForm" novalidate>
+    <h1>Entrar na central</h1>
+    <p class="lede">Os painéis da empresa, ao vivo, de qualquer lugar. Use o e-mail e a senha que o administrador criou para você.</p>
+    <div class="loginbox">
+      <div class="field"><label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="pass">Senha</label><input id="pass" type="password" autocomplete="current-password" required></div>
+      <p class="err" id="loginErr" role="alert"></p>
+      <button class="btn primary" id="btnIn" type="submit">Entrar</button>
+    </div>
+  </form>
+  <dl class="readout" aria-label="Situação da conexão">
+    <dt>Servidor da central</dt><dd><i class="lamp" id="rdSrvLamp"></i><span id="rdSrv">Verificando…</span></dd>
+    <dt>Conexão</dt><dd><i class="lamp" id="rdTlsLamp"></i><span id="rdTls"></span></dd>
+    <dt>Seu aparelho</dt><dd><span id="rdDev"></span></dd>
+  </dl>
+  <div class="credit">Criado por Deivid M. Monteiro</div>
+</div>
+
+<!-- ============================ CENTRAL ============================ -->
+<div id="app" hidden>
+  <header class="hud">
+    <div class="mark"><span class="word"><i class="lamp amber"></i>Uptime</span><span class="sub">Central de controle</span></div>
+    <div class="status">
+      <span title="Painéis respondendo agora"><b id="cntOn">0</b> de <b id="cntAll">0</b><span class="cnt-label">no ar</span></span>
+      <span id="agent"><i class="lamp" id="agentLamp"></i><span class="agent-txt" id="agentTxt">Aguardando o agente</span></span>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg" role="group" aria-label="Forma de exibição">
+      <button data-view="wall" aria-pressed="true">Mural</button><button data-view="list" aria-pressed="false">Lista</button>
+    </div>
+    <nav class="tools">
+      <button class="btn quiet" id="btnOpenAll" hidden>Abrir em todas as TVs</button>
+      <button class="btn" id="btnNew" hidden>Novo equipamento</button>
+      <button class="btn quiet" id="btnMe" aria-haspopup="true" aria-expanded="false">Conta</button>
+      <div class="menu" id="menuMe" hidden>
+        <p id="meTxt"></p>
+        <button id="btnUsers" hidden>Usuários e perfis</button>
+        <button id="btnLoginDef" hidden>Login padrão da plataforma</button>
+        <button id="btnPass">Alterar senha</button>
+        <button id="btnOut">Sair</button>
+      </div>
+    </nav>
+  </header>
+
+  <section class="room3d" id="room3d">
+    <div class="stage" id="stage">
+      <div class="floor"></div><div class="floorline"></div>
+      <div class="wall" id="wall"></div>
+      <p class="wallhint" id="hint">Arraste para girar o mural. Toque numa tela para ver os detalhes.</p>
+    </div>
+    <div class="empty" id="empty" hidden><div>
+      <b>Nenhum painel cadastrado</b>
+      <p id="emptyTxt"></p>
+      <button class="btn primary" id="btnNewEmpty" hidden>Cadastrar o primeiro</button>
+    </div></div>
+    <div class="listview" id="listview" hidden>
+      <table>
+        <thead><tr><th>Painel</th><th>Tipo</th><th class="ip">Endereço</th><th class="mon">Monitoramento</th><th>Situação</th><th>Última imagem</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="panel" id="panel" aria-label="Painel selecionado">
+    <div class="seg mviews" role="group" aria-label="Forma de exibição">
+      <button data-view="wall" aria-pressed="true">Mural</button><button data-view="list" aria-pressed="false">Lista</button>
+    </div>
+    <div id="pBody">
+      <div class="pv" id="pv"></div>
+      <div style="margin-top:var(--s-5)">
+        <div class="p-head"><i class="lamp" id="pLamp"></i><h2 id="pName"></h2><span class="p-state" id="pState"></span><span class="live" id="pLive" role="status"><i></i><span></span></span></div>
+        <dl class="facts" id="pFacts"></dl>
+      </div>
+      <div class="acts" id="pMain" style="margin-top:var(--s-5)"></div>
+      <p class="note" id="pNote" hidden style="margin-top:var(--s-4)"></p>
+      <div class="acts admin" id="pAdmin" hidden style="margin-top:var(--s-4)"></div>
+    </div>
+    <p class="p-empty" id="pEmpty" hidden>Escolha uma tela no mural para ver os detalhes.</p>
+    <section class="log" aria-label="Registro desta sessão">
+      <h3>Registro desta sessão</h3>
+      <ol id="log"></ol>
+    </section>
+  </aside>
+</div>
+
+<!-- ============================ DIÁLOGOS ============================ -->
+<dialog id="dlgDevice">
+  <form class="dlg" id="devForm" method="dialog" novalidate>
+    <h3 id="devTitle">Novo equipamento</h3>
+    <div class="kind" role="radiogroup" aria-label="Tipo">
+      <label><input type="radio" name="kind" value="pc" checked><b>Computador</b><span>Só o IP; prévia da página, se houver</span></label>
+      <label><input type="radio" name="kind" value="vnc"><b>Computador com VNC</b><span>Foto da tela real (precisa da senha VNC)</span></label>
+      <label><input type="radio" name="kind" value="tv"><b>Smart TV</b><span>Samsung ou LG na rede</span></label>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="fName">Nome</label><input id="fName" placeholder="TV Produção" required></div>
+      <div class="field tvonly"><label for="fBrand">Marca</label>
+        <select id="fBrand"><option value="">Escolha</option><option value="samsung">Samsung</option><option value="lg">LG</option></select></div>
+      <div class="field"><label for="fAddr">IP na rede da empresa</label><input id="fAddr" placeholder="192.168.1.50" inputmode="decimal"></div>
+      <div class="field"><label for="fPort">Porta (deixe vazio para a padrão)</label><input id="fPort" type="number" min="1" max="65535"></div>
+      <div class="field"><label for="fMon">Nome do monitoramento</label><input id="fMon" placeholder="Linha 1"></div>
+    </div>
+    <div class="field urlfield"><label for="fUrl" id="fUrlLbl">Página que a TV deve mostrar</label><input id="fUrl" placeholder="https://" inputmode="url"></div>
+    <div class="field vncfield"><label for="fVncPw">Senha VNC</label><input id="fVncPw" type="password" autocomplete="new-password"><p class="hint" id="fVncHint"></p></div>
+    <div class="fgroup loginfield">
+      <b>Login próprio na plataforma (opcional)</b>
+      <div class="grid2"><input id="fLogUser" class="field-in" placeholder="Usuário" autocomplete="off" aria-label="Usuário da plataforma para este painel"><input id="fLogPw" class="field-in" type="password" placeholder="Senha" autocomplete="new-password" aria-label="Senha da plataforma para este painel"></div>
+      <p class="hint" id="fLogHint"></p>
+      <label class="chk" id="fLogDelWrap" hidden><input type="checkbox" id="fLogDel"> Apagar o login próprio e voltar a usar o padrão</label>
+    </div>
+    <label class="chk tvonly"><input type="checkbox" id="fAuto"><div>Abrir sozinho quando a TV ligar<span>O agente abre a página acima assim que a TV aparece na rede.</span></div></label>
+    <p class="err" id="devErr" role="alert"></p>
+    <div class="dlg-acts"><button class="btn quiet" type="button" data-close="dlgDevice">Cancelar</button><button class="btn primary" id="devSave" value="save">Cadastrar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgUsers">
+  <form class="dlg" method="dialog">
+    <h3>Usuários e perfis</h3>
+    <p>Para criar alguém novo, adicione em Authentication › Users no Supabase. Aqui você define se a pessoa é administradora ou operadora.</p>
+    <table><thead><tr><th>E-mail</th><th>Perfil</th></tr></thead><tbody id="users"></tbody></table>
+    <div class="dlg-acts"><button class="btn">Fechar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgLogin">
+  <form class="dlg" id="loginDefForm" method="dialog" novalidate>
+    <h3>Login padrão da plataforma</h3>
+    <p>É o usuário que o agente usa para gerar a prévia das TVs e dos computadores, quando o painel não tem um login próprio.</p>
+    <div class="field"><label for="ldUser">Usuário ou e-mail da plataforma</label><input id="ldUser" autocomplete="off"></div>
+    <div class="field"><label for="ldPw">Senha</label><input id="ldPw" type="password" autocomplete="new-password"></div>
+    <p class="hint" id="ldHint"></p>
+    <p class="err" id="ldErr" role="alert"></p>
+    <div class="dlg-acts"><button class="btn quiet" type="button" data-close="dlgLogin">Cancelar</button><button class="btn primary" value="save">Guardar no agente</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgPass">
+  <form class="dlg" id="passForm" method="dialog" novalidate>
+    <h3>Alterar senha</h3>
+    <div class="field"><label for="p1">Nova senha (12 caracteres ou mais)</label><input id="p1" type="password" autocomplete="new-password"></div>
+    <div class="field"><label for="p2">Repita a nova senha</label><input id="p2" type="password" autocomplete="new-password"></div>
+    <p class="err" id="passErr" role="alert"></p>
+    <div class="dlg-acts"><button class="btn quiet" type="button" data-close="dlgPass">Cancelar</button><button class="btn primary" value="save">Alterar senha</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgCtrl" aria-label="Controle remoto">
+  <div class="ctrl">
+    <div class="ctrl-top">
+      <h3 id="ctrlName">Controlar</h3>
+      <span class="ctrl-st" id="ctrlSt" role="status"></span>
+      <button class="btn quiet" type="button" data-ctrl-refresh>Atualizar tela</button>
+      <button class="btn" type="button" data-close="dlgCtrl">Fechar</button>
+    </div>
+    <div class="ctrl-view" id="ctrlView"><img id="ctrlImg" alt="Tela do computador. Toque para clicar neste ponto."></div>
+    <div class="ctrl-bar">
+      <span class="lbl">Ao tocar na tela:</span>
+      <div class="seg" role="group" aria-label="Tipo de clique">
+        <button type="button" data-click="1" aria-pressed="true">Clique</button>
+        <button type="button" data-click="2" aria-pressed="false">Clique duplo</button>
+        <button type="button" data-click="r" aria-pressed="false">Botão direito</button>
+      </div>
+    </div>
+    <form class="ctrl-bar" id="ctrlTypeForm" autocomplete="off">
+      <input type="text" id="ctrlText" placeholder="Texto para digitar no computador" maxlength="500" aria-label="Texto para digitar">
+      <label class="chk" style="font-size:13px"><input type="checkbox" id="ctrlEnter"> e apertar Enter</label>
+      <button class="btn primary" type="submit">Digitar</button>
+    </form>
+    <div class="ctrl-bar" aria-label="Teclas">
+      <span class="lbl">Teclas:</span>
+      <button class="btn" type="button" data-key="enter">Enter</button>
+      <button class="btn" type="button" data-key="esc">Esc</button>
+      <button class="btn" type="button" data-key="tab">Tab</button>
+      <button class="btn" type="button" data-key="bsp">Apagar</button>
+      <button class="btn" type="button" data-key="f5">F5 (recarregar)</button>
+      <button class="btn" type="button" data-key="f11">F11 (tela cheia)</button>
+      <button class="btn" type="button" data-key="alt-tab">Alt+Tab</button>
+      <button class="btn" type="button" data-key="super">Windows</button>
+      <button class="btn" type="button" data-key="up" aria-label="Seta para cima">↑</button>
+      <button class="btn" type="button" data-key="down" aria-label="Seta para baixo">↓</button>
+      <button class="btn" type="button" data-key="left" aria-label="Seta para a esquerda">←</button>
+      <button class="btn" type="button" data-key="right" aria-label="Seta para a direita">→</button>
+      <button class="btn danger" type="button" data-key="alt-f4">Fechar janela (Alt+F4)</button>
+    </div>
+    <p class="ctrl-hint">Cada ação chega ao computador em poucos segundos e a tela se atualiza sozinha. Uma ação por vez.</p>
+  </div>
+</dialog>
+
+<dialog id="dlgZoom"><img alt=""><form method="dialog"><button class="btn">Fechar</button></form></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+// Cole aqui os dados do seu projeto (Project Settings › API Keys).
+// Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
+// NUNCA coloque aqui a Secret key (sb_secret_...).
+const SUPABASE_URL = "https://bafcsrbxzaqtmaztshet.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_No979DjOhHJXNfkLZm7VSQ_gc8Ji1xI";
+
+const configured = /^https:\/\//.test(SUPABASE_URL);
+const sb = supabase.createClient(configured ? SUPABASE_URL : "https://exemplo.supabase.co", SUPABASE_ANON_KEY);
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const urlOk = u => /^https?:\/\//i.test(u || "");
+const BRAND = { samsung: "Samsung", lg: "LG" };
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const hhmm = (d = new Date()) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+/* =====================================================================
+   CENA DA REDE (entrada) — canvas 2D com projeção 3D própria, sem bibliotecas.
+   Mostra o caminho real dos dados: você ⇄ nuvem ⇄ agente ⇄ painéis.
+   ===================================================================== */
+const Net = (() => {
+  const cv = $("#net"), ctx = cv.getContext("2d");
+  let W = 0, H = 0, dpr = 1, raf = 0, last = 0, run = false;
+  let theta = 0.6, zoom = 1, zoomTo = 1, px = 0, py = 0, spawnAcc = 0;
+  const C = { signal: "#7cc4ff", amber: "#f4ab3d", ok: "#5ad596", line: "38,54,90", ink: "#e8eef7", dim: "#6a7892" };
+  const N = 9, RING = 300, FLOOR = -70;
+  const agent = { x: 0, y: 0, z: 0 }, cloud = { x: 0, y: 250, z: 0 };
+  const pc = { x: -210, y: 335, z: 40 }, phone = { x: 205, y: 315, z: -60 };
+  const panels = Array.from({ length: N }, (_, i) => { const a = i / N * Math.PI * 2; return { x: Math.cos(a) * RING, y: FLOOR + 18, z: Math.sin(a) * RING, a, flash: 0 }; });
+  const links = [...panels.map(p => ({ a: agent, b: p, heat: 0 })), { a: agent, b: cloud, heat: 0 }, { a: cloud, b: pc, heat: 0 }, { a: cloud, b: phone, heat: 0 }];
+  const linkOf = (a, b) => links.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a));
+  let packets = [];
+
+  // brilho pré-renderizado por cor (mais leve que shadowBlur)
+  const sprite = col => { const s = document.createElement("canvas"); s.width = s.height = 64; const g = s.getContext("2d");
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "#fff"); r.addColorStop(.18, col); r.addColorStop(.5, col + "55"); r.addColorStop(1, col + "00");
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64); return s; };
+  const SP = { signal: sprite(C.signal), amber: sprite(C.amber), ok: sprite(C.ok) };
+
+  function size(){
+    dpr = Math.min(devicePixelRatio || 1, 2); W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function P(p){
+    const narrow = W < 900, cx = narrow ? W / 2 : W * 0.64, cy = narrow ? H * 0.2 : H * 0.44;
+    const c = Math.cos(theta), s = Math.sin(theta);
+    const x = p.x * c - p.z * s, z = p.x * s + p.z * c, y = p.y - 95;
+    const e = 0.38 + py * 0.05, ce = Math.cos(e), se = Math.sin(e);
+    const y2 = y * ce + z * se, z2 = -y * se + z * ce + 1450 / zoom; // câmera acima, olhando para baixo
+    const f = Math.min(W * (narrow ? 1.28 : 1.12), H * 1.5) * 1.12;
+    return { x: cx + f * (x + px * 40) / z2, y: cy - f * y2 / z2, z: z2, k: f / z2 };
+  }
+  const depthA = z => Math.max(.22, Math.min(1, 2.1 - z / 1300));
+
+  function spawn(){
+    const i = Math.floor(Math.random() * N), p = panels[i], r = Math.random();
+    if (r < .5) packets.push({ path: [agent, p], t: 0, dur: 1.1, col: "signal", size: 13, onEnd: () => { p.flash = 1; packets.push({ path: [p, agent], t: 0, dur: 1.0, col: "ok", size: 9 }); } });
+    else if (r < .8) packets.push({ path: [p, agent, cloud], t: 0, dur: 2.4, col: "amber", size: 14 });
+    else packets.push({ path: [cloud, Math.random() < .5 ? pc : phone], t: 0, dur: 1.0, col: "signal", size: 12 });
+  }
+  function posOn(pk){
+    const seg = pk.path.length - 1, u = Math.min(pk.t / pk.dur, 1) * seg, k = Math.min(Math.floor(u), seg - 1), f = u - k;
+    const a = pk.path[k], b = pk.path[k + 1]; const l = linkOf(a, b); if (l) l.heat = 1;
+    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f };
+  }
+
+  function line(a, b, alpha, w = 1){ ctx.strokeStyle = `rgba(${C.line},${alpha})`; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  // legendas com fio-guia; uma legenda que cairia em cima de outra não é desenhada neste quadro
+  let placed = [];
+  function label(t, p, dx, dy, a = .9){
+    ctx.font = "500 12.5px Archivo, system-ui, sans-serif";
+    const w = ctx.measureText(t).width; let x = p.x + dx; const y = p.y + dy;
+    if (x + w > W - 10) x = p.x - Math.abs(dx) - w; // sem espaço à direita: vai para a esquerda
+    if (x < 10 || y < 70) return;
+    const box = [x - 4, y - 14, w + 8, 20];
+    if (placed.some(b => box[0] < b[0] + b[2] && box[0] + box[2] > b[0] && box[1] < b[1] + b[3] && box[1] + box[3] > b[1])) return;
+    placed.push(box);
+    ctx.globalAlpha = a * .6; ctx.strokeStyle = "#6a7892"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(x < p.x ? x + w + 6 : x - 6, y - 4); ctx.stroke();
+    ctx.globalAlpha = a; ctx.fillStyle = "#93a1ba"; ctx.fillText(t, x, y); ctx.globalAlpha = 1;
+  }
+
+  function draw(dt){
+    ctx.clearRect(0, 0, W, H);
+    // anéis do piso: o "mapa" da rede local
+    for (let r = 120; r <= 480; r += 90) {
+      ctx.beginPath();
+      for (let j = 0; j <= 72; j++) { const a = j / 72 * Math.PI * 2, q = P({ x: Math.cos(a) * r, y: FLOOR, z: Math.sin(a) * r }); j ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }
+      ctx.strokeStyle = `rgba(${C.line},${r === 300 ? .55 : .28})`; ctx.lineWidth = 1; ctx.stroke();
+    }
+    // raios do piso
+    for (let j = 0; j < 12; j++) { const a = j / 12 * Math.PI * 2; line(P({ x: Math.cos(a) * 120, y: FLOOR, z: Math.sin(a) * 120 }), P({ x: Math.cos(a) * 480, y: FLOOR, z: Math.sin(a) * 480 }), .14); }
+
+    // ligações
+    links.forEach(l => {
+      const a = P(l.a), b = P(l.b);
+      line(a, b, .55 + l.heat * .4, 1 + l.heat * .8);
+      if (l.heat > .02) { ctx.strokeStyle = `rgba(124,196,255,${l.heat * .35})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      l.heat *= Math.pow(.04, dt);
+    });
+
+    // nós, de trás para frente
+    const items = [];
+    panels.forEach((p, i) => items.push({ z: P(p).z, d: () => drawPanel(p, i) }));
+    items.push({ z: P(agent).z, d: drawAgent }, { z: P(cloud).z, d: drawCloud }, { z: P(pc).z, d: () => drawDevice(pc, 44, 28) }, { z: P(phone).z, d: () => drawDevice(phone, 16, 30) });
+    items.sort((a, b) => b.z - a.z).forEach(it => it.d());
+
+    // pacotes de dados
+    packets.forEach(pk => {
+      for (let tr = 4; tr >= 0; tr--) {
+        const saved = pk.t; pk.t = Math.max(0, pk.t - tr * 0.035); const q = P(posOn(pk)); pk.t = saved;
+        const s = pk.size * q.k * (1 - tr * .16) * 1.6; ctx.globalAlpha = (1 - tr * .2) * depthA(q.z);
+        ctx.drawImage(SP[pk.col], q.x - s / 2, q.y - s / 2, s, s);
+      }
+      ctx.globalAlpha = 1;
+    });
+
+    // legendas: explicam o caminho dos dados
+    placed = [];
+    const ag = P(agent); label("Agente no PC da empresa", ag, 34, 52);
+    const cl = P(cloud); label("Nuvem da central (Supabase)", cl, 120 * cl.k + 26, 26);
+    const front = panels.reduce((m, p) => P(p).z < P(m).z ? p : m, panels[0]);
+    const fa = P(front); if (W >= 900) label("Painéis na rede da empresa", fa, 30, 46);
+    const ph = P(phone); if (W >= 900) label("Você, no celular ou no computador", ph, 18, -22, .85);
+  }
+
+  function quad(center, ux, uz, w, h, fill, stroke){
+    const pts = [[-w, h], [w, h], [w, -h], [-w, -h]].map(([a, b]) => P({ x: center.x + ux * a, y: center.y + b, z: center.z + uz * a }));
+    ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill(); if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+    return pts;
+  }
+  function drawPanel(p, i){
+    const ux = -Math.sin(p.a), uz = Math.cos(p.a); const q = P(p), A = depthA(q.z);
+    line(P({ x: p.x, y: FLOOR, z: p.z }), P({ x: p.x, y: p.y - 14, z: p.z }), .5 * A); // pedestal
+    const lit = p.flash; p.flash = Math.max(0, p.flash - 0.9 * (1 / 60));
+    quad(p, ux, uz, 38, 22, `rgba(${lit > 0 ? "18,46,38" : "10,18,34"},${.95})`, `rgba(124,196,255,${.25 + lit * .6})`);
+    // "conteúdo" do painel: duas barras que acendem quando ele responde
+    ctx.globalAlpha = .35 + lit * .65; quad({ x: p.x, y: p.y + 8, z: p.z }, ux, uz, 28, 2.6, lit > 0 ? C.ok : "#2a3c63");
+    quad({ x: p.x, y: p.y - 3, z: p.z }, ux, uz, 18, 2.6, lit > 0 ? C.ok : "#22324f"); ctx.globalAlpha = 1;
+  }
+  function drawAgent(){
+    const s = 26, V = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => P({ x: x * s, y: y * s * .8, z: z * s }))));
+    const E = [[0,1],[0,2],[1,3],[2,3],[4,5],[4,6],[5,7],[6,7],[0,4],[1,5],[2,6],[3,7]];
+    ctx.fillStyle = "rgba(20,30,52,.9)"; ctx.beginPath(); [V[2], V[3], V[7], V[6]].forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.fill();
+    ctx.strokeStyle = "rgba(244,171,61,.85)"; ctx.lineWidth = 1.2; E.forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(V[a].x, V[a].y); ctx.lineTo(V[b].x, V[b].y); ctx.stroke(); });
+    const c = P(agent), g = 70 * c.k * 1.4; ctx.globalAlpha = .55; ctx.drawImage(SP.amber, c.x - g / 2, c.y - g / 2, g, g); ctx.globalAlpha = 1;
+  }
+  function drawCloud(){
+    for (let ring = 0; ring < 3; ring++) {
+      const r = 46 + ring * 22, n = 28 + ring * 10, rot = performance.now() / (ring % 2 ? 9000 : -7000);
+      for (let j = 0; j < n; j++) {
+        const a = j / n * Math.PI * 2 + rot, q = P({ x: cloud.x + Math.cos(a) * r, y: cloud.y + (ring - 1) * 9, z: cloud.z + Math.sin(a) * r });
+        ctx.globalAlpha = .35 + .5 * depthA(q.z); ctx.fillStyle = C.signal; ctx.fillRect(q.x - 1, q.y - 1, 2, 2);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawDevice(d, w, h){
+    const q = P(d), sw = w * q.k * 1.3, sh = h * q.k * 1.3;
+    ctx.fillStyle = "#0a1324"; ctx.strokeStyle = "rgba(124,196,255,.6)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(q.x - sw / 2, q.y - sh / 2, sw, sh, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "rgba(124,196,255,.25)"; ctx.fillRect(q.x - sw / 2 + 3, q.y - sh / 2 + 3, sw - 6, sh * .35);
+  }
+
+  function frame(t){
+    if (!run) return;
+    const dt = Math.min(.05, (t - (last || t)) / 1000); last = t;
+    theta += dt * 0.07; zoom += (zoomTo - zoom) * Math.min(1, dt * 3.2);
+    spawnAcc += dt; while (spawnAcc > .28) { spawnAcc -= .28; spawn(); }
+    packets.forEach(pk => pk.t += dt);
+    packets = packets.filter(pk => { if (pk.t >= pk.dur) { pk.onEnd && pk.onEnd(); return false; } return true; });
+    draw(dt);
+    raf = requestAnimationFrame(frame);
+  }
+  addEventListener("resize", () => { if (!$("#room").hidden) { size(); if (!run) draw(0); } });
+  addEventListener("pointermove", e => { if ($("#room").hidden) return; px = e.clientX / innerWidth - .5; py = e.clientY / innerHeight - .5; });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else if (!$("#room").hidden && !reduceMotion) start(); });
+  function start(){
+    size(); zoom = zoomTo = 1;
+    if (reduceMotion) { for (let i = 0; i < 6; i++) spawn(); packets.forEach((p, i) => p.t = p.dur * (i + 1) / 8); draw(0); return; }
+    if (run) return; run = true; last = 0; raf = requestAnimationFrame(frame);
+  }
+  function stop(){ run = false; cancelAnimationFrame(raf); }
+  function dive(){ zoomTo = 2.6; }
+  return { start, stop, dive };
+})();
+
+/* ---------- leitura real da conexão (entrada) ---------- */
+let clockT = null;
+function startReadout(){
+  const tick = () => { $("#clock").textContent = new Date().toLocaleTimeString("pt-BR"); };
+  tick(); clearInterval(clockT); clockT = setInterval(tick, 1000);
+  const https = location.protocol === "https:";
+  $("#rdTls").textContent = https ? "Protegida (HTTPS)" : "Sem HTTPS neste endereço";
+  $("#rdTlsLamp").className = `lamp ${https ? "online" : "offline"}`;
+  const ua = navigator.userAgent, mob = /Mobi|Android|iPhone/i.test(ua);
+  const nav = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "Navegador";
+  $("#rdDev").textContent = `${mob ? "Celular" : "Computador"}, ${nav}`;
+  if (!configured) { $("#rdSrv").textContent = "Não configurado (falta a URL no index.html)"; $("#rdSrvLamp").className = "lamp offline"; return; }
+  const t0 = performance.now();
+  fetch(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SUPABASE_ANON_KEY } })
+    .then(r => { const ms = Math.round(performance.now() - t0);
+      $("#rdSrv").textContent = r.ok ? `Respondendo em ${ms} ms` : `Respondeu com erro ${r.status}`;
+      $("#rdSrvLamp").className = `lamp ${r.ok ? "online" : "offline"}`; })
+    .catch(() => { $("#rdSrv").textContent = "Sem resposta. Confira a internet."; $("#rdSrvLamp").className = "lamp offline"; });
+}
+
+/* =====================================================================
+   CENTRAL
+   ===================================================================== */
+let me = null, devices = [], selId = null, view = "wall", editingId = null;
+let tick = null, loadT = null, booted = false, rot = 0, maxRot = 0, angles = {}, autoSel = true;
+const urlCache = {}; const prevState = {}; const events = [];
+
+const isAdmin = () => me && me.role === "admin";
+const typeLabel = d => d.kind === "vnc" ? "Computador com VNC" : d.kind === "pc" ? "Computador" : `Smart TV${d.brand ? " " + BRAND[d.brand] : ""}`;
+function when(iso){
+  if (!iso) return "Nenhuma ainda";
+  const d = new Date(iso), hoje = new Date(), h = hhmm(d);
+  return d.toDateString() === hoje.toDateString() ? `Hoje às ${h}` : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${h}`;
+}
+function stateOf(d){
+  if (!d.enabled) return ["disabled", "Desabilitado"];
+  if (!d.last_seen) return ["unknown", "Aguardando o agente"]; // recém-cadastrado: o agente ainda não testou
+  if (Date.now() - new Date(d.last_seen) > 180000) return ["stale", "Agente sem sinal"];
+  return d.status === "online" ? ["online", "No ar"] : d.status === "offline" ? ["offline", "Sem conexão"] : ["unknown", "Aguardando"];
+}
+function toast(t){ const e = $("#toast"); e.textContent = t; e.classList.add("show"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("show"), 4200); }
+function logEvent(text, kind = ""){
+  events.unshift({ t: hhmm(), text, kind }); events.length = Math.min(events.length, 6);
+  $("#log").innerHTML = events.map(e => `<li class="${e.kind}"><time>${e.t}</time><span>${esc(e.text)}</span></li>`).join("");
+}
+
+/* ---------- mural 3D ---------- */
+function layoutWall(stage, wall, els, opts = {}){
+  const n = els.length; if (!n) return {};
+  const W = stage.clientWidth, H = stage.clientHeight, narrow = W < 720;
+  const plate = 26, chin = 20, gap = narrow ? 28 : 30;
+  const usableH = H * (opts.hFrac ?? .68);
+  // tamanho visível da tela para um dado número de fileiras (cabe na largura e na altura)
+  // mural que envolve quem olha: poucas fileiras, telas grandes, pontas em ângulo (arraste para ver os lados)
+  const rows = opts.rows || (narrow ? 1 : n <= 5 ? 1 : n <= 12 ? 2 : 3);
+  const cols = Math.ceil(n / rows);
+  const byH = ((usableH - (rows - 1) * gap) / rows - plate - chin - 12) * 16 / 9;
+  let vis = Math.max(110, Math.min(narrow ? Math.min(W * 0.56, 300) : Math.min(290, W * 0.235), byH));
+  const geo = w => { const R = Math.max(w * 2.8, (cols * (w + gap)) / 1.55), d = R * 0.32, P = R + 1400; return { R, d, P, k: P / (P + d) }; };
+  let g = geo(vis); const sw = vis / g.k; g = geo(sw);
+  const { R, d, P } = g;
+  const sh = sw * 9 / 16 + 12 + chin + plate;
+  const step = 2 * Math.atan(((sw + gap) / 2) / R) * 180 / Math.PI;
+  const out = {};
+  els.forEach((el, i) => {
+    const r = Math.floor(i / cols), c = i % cols;
+    const inRow = r === rows - 1 ? n - cols * (rows - 1) : cols;
+    const a = -(c - (inRow - 1) / 2) * step;
+    const y = (r - (rows - 1) / 2) * (sh + gap);
+    el.style.setProperty("--a", a.toFixed(3) + "deg");
+    el.style.setProperty("--y", y.toFixed(1) + "px");
+    el.classList.toggle("lastrow", r === rows - 1);
+    out[el.dataset.id] = a;
+  });
+  wall.style.setProperty("--R", R.toFixed(0) + "px");
+  wall.style.setProperty("--d", d.toFixed(0) + "px");
+  stage.style.setProperty("--sw", sw.toFixed(0) + "px");
+  stage.style.setProperty("--sh", sh.toFixed(0) + "px");
+  // chão logo abaixo da última fileira (onde aparece o reflexo)
+  const topPct = parseFloat(getComputedStyle(stage).getPropertyValue("--top")) || 53;
+  const floorY = H * topPct / 100 + ((rows - 1) / 2) * (sh + gap) + sh / 2 - plate * 0 + 14;
+  stage.style.setProperty("--floor", Math.min(H - 30, floorY).toFixed(0) + "px");
+  stage.style.perspective = P.toFixed(0) + "px";
+  out.__max = Math.max(...Object.values(out).map(Math.abs));
+  return out;
+}
+
+function screenEl(id){
+  const el = document.createElement("div");
+  el.className = "scr"; el.dataset.id = id; el.tabIndex = 0; el.setAttribute("role", "button");
+  el.innerHTML = `<div class="plate"><b></b><span></span></div><div class="bezel"><div class="glass"><img alt=""><div class="msg"></div></div><i class="lamp"></i></div>`;
+  return el;
+}
+function screenMsg(d, st){
+  if (st === "disabled") return `<b>${esc(d.name)}</b>Desabilitado na central`;
+  if (st === "offline") return urlCache[d.id] ? "Sem conexão. Esta é a última imagem." : `<b>${esc(d.name)}</b>Sem conexão`;
+  if (st === "stale") return `<b>${esc(d.name)}</b>O agente não responde há mais de 3 minutos`;
+  if (st === "unknown" && !d.last_seen) return `<b>${esc(d.name)}</b>Aguardando o agente testar este painel (até 1 minuto)`;
+  if (d.kind === "tv" && !d.monitor_url) return `<b>${esc(d.name)}</b>Cadastre a página que esta TV deve mostrar`;
+  if (d.kind === "pc" && !d.monitor_url) return `<b>${esc(d.name)}</b>Só a situação (ligado ou desligado). Para ver a prévia, cadastre a página que ele mostra.`;
+  return `<b>${esc(d.name)}</b>Sem imagem ainda`;
+}
+// gira até a tela escolhida quando ela está longe do centro (sempre no celular)
+const overflows = id => $("#stage").clientWidth < 720 || Math.abs((angles[id] ?? 0) + rot) > 16;
+function setRot(v){ rot = Math.max(-maxRot, Math.min(maxRot, v)); $("#wall").style.setProperty("--rot", rot.toFixed(2) + "deg"); }
+
+function renderWall(){
+  const stage = $("#stage"), wall = $("#wall");
+  $("#empty").hidden = devices.length > 0;
+  $("#hint").hidden = devices.length < 2;
+  const have = new Map([...wall.children].map(e => [e.dataset.id, e]));
+  const els = devices.map((d, i) => {
+    let el = have.get(d.id);
+    if (!el) { el = screenEl(d.id); if (!booted) { el.classList.add("boot"); el.style.setProperty("--i", i); } }
+    have.delete(d.id); wall.appendChild(el);
+    const [st, label] = stateOf(d), c = urlCache[d.id];
+    const mini = c && c.thumb;
+    el.className = `scr ${st}${d.id === selId ? " sel" : ""}${el.classList.contains("boot") ? " boot" : ""}${el.classList.contains("lastrow") ? " lastrow" : ""}`;
+    el.setAttribute("aria-label", `${d.name}, ${label}`);
+    el.querySelector(".lamp").className = `lamp ${st}`;
+    el.querySelector(".plate b").textContent = d.name;
+    el.querySelector(".plate span").textContent = label;
+    const glass = el.querySelector(".glass"), img = glass.querySelector("img");
+    if (mini && img.getAttribute("src") !== mini) { img.src = mini; img.alt = `Tela de ${d.name}`; }
+    glass.classList.toggle("has", !!mini && d.enabled);
+    el.querySelector(".msg").innerHTML = screenMsg(d, st);
+    return el;
+  });
+  have.forEach(el => el.remove());
+  angles = layoutWall(stage, wall, els);
+  maxRot = angles.__max || 0;
+  // ao abrir, seleciona a tela do centro do mural (até a pessoa escolher outra)
+  if (autoSel && els.length) {
+    const firstRow = els.filter(e => !e.classList.contains("lastrow") || els.every(x => x.classList.contains("lastrow")));
+    const mid = firstRow.reduce((m, e) => Math.abs(angles[e.dataset.id]) < Math.abs(angles[m.dataset.id]) ? e : m, firstRow[0]);
+    if (mid && mid.dataset.id !== selId) { selId = mid.dataset.id; els.forEach(e => e.classList.toggle("sel", e.dataset.id === selId)); }
+  }
+  if (!booted && els.length && $("#stage").clientWidth < 720 && angles[selId] !== undefined) setRot(-angles[selId]);
+  if (!booted && els.length) setTimeout(() => { booted = true; els.forEach(e => e.classList.remove("boot")); }, 2400);
+}
+
+function select(id, center = true){
+  selId = id; autoSel = false;
+  if (center && angles[id] !== undefined && overflows(id)) setRot(-angles[id]);
+  if (view === "wall") renderWall();
+  renderList(); renderPanel(); fetchImages(); pingLive();
+}
+
+(function dragWall(){
+  const stage = $("#stage"); let x0 = null, r0 = 0, moved = false;
+  stage.addEventListener("pointerdown", e => { if (e.button) return; x0 = e.clientX; r0 = rot; moved = false; });
+  stage.addEventListener("pointermove", e => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0;
+    if (!moved && Math.abs(dx) > 6) { moved = true; stage.classList.add("dragging"); stage.setPointerCapture(e.pointerId); }
+    if (moved) setRot(r0 + dx * 0.12);
+  });
+  const end = () => { x0 = null; setTimeout(() => stage.classList.remove("dragging"), 0); };
+  stage.addEventListener("pointerup", end); stage.addEventListener("pointercancel", end);
+  stage.addEventListener("click", e => {
+    if (moved) { moved = false; return; }
+    const s = e.target.closest(".scr"); if (!s) return;
+    if (s.dataset.id === selId) return zoom(selId);
+    select(s.dataset.id);
+  });
+  stage.addEventListener("keydown", e => {
+    const s = e.target.closest(".scr"); if (!s) return;
+    const i = devices.findIndex(d => d.id === s.dataset.id);
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); s.dataset.id === selId ? zoom(selId) : select(s.dataset.id); }
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const nx = devices[(i + (e.key === "ArrowRight" ? 1 : -1) + devices.length) % devices.length];
+      select(nx.id); $(`.scr[data-id="${nx.id}"]`).focus({ preventScroll: true });
+    }
+  });
+  if (!reduceMotion && matchMedia("(hover:hover)").matches) {
+    stage.addEventListener("pointermove", e => {
+      const b = stage.getBoundingClientRect(), t = -2 + ((e.clientY - b.top) / b.height - .5) * 3;
+      $("#wall").style.setProperty("--tilt", t.toFixed(2) + "deg");
+    });
+  }
+  addEventListener("resize", () => { if (!$("#app").hidden && view === "wall") renderWall(); });
+})();
+
+/* ---------- lista e painel lateral ---------- */
+function renderList(){
+  $("#rows").innerHTML = devices.map(d => {
+    const [st, label] = stateOf(d);
+    return `<tr class="pick${d.id === selId ? " sel" : ""}" data-id="${d.id}" tabindex="0">
+      <td class="nm"><span><i class="lamp ${st}"></i>${esc(d.name)}</span></td>
+      <td>${esc(typeLabel(d))}</td>
+      <td class="ip"><span class="m">${esc(d.address || "Sem IP")}${d.port ? ":" + d.port : ""}</span></td>
+      <td class="mon">${esc(d.monitor_name || "")}</td>
+      <td class="st-${st}">${label}</td>
+      <td><span class="m">${when(d.shot_at)}</span></td></tr>`;
+  }).join("");
+}
+$("#rows").addEventListener("click", e => { const r = e.target.closest("tr.pick"); if (r) { select(r.dataset.id, false); if (innerWidth <= 900) $("#panel").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); } });
+$("#rows").addEventListener("keydown", e => { if (e.key === "Enter") e.target.closest("tr.pick")?.click(); });
+
+function renderPanel(){
+  pingLive();
+  const d = devices.find(x => x.id === selId);
+  $("#pBody").hidden = !d; $("#pEmpty").hidden = !!d || !devices.length;
+  if (!d) return;
+  const [st, label] = stateOf(d), tv = d.kind === "tv", pc = d.kind === "pc", c = urlCache[d.id];
+  const big = c && (c.full || c.thumb);
+  $("#pv").innerHTML = big && d.enabled ? `<img src="${esc(big)}" alt="Tela de ${esc(d.name)}" data-act="zoom" data-id="${d.id}">` : `<div class="msg">${screenMsg(d, st)}</div>`;
+  $("#pLamp").className = `lamp ${st}`; $("#pName").textContent = d.name;
+  $("#pState").className = `p-state st-${st}`; $("#pState").textContent = label;
+  const facts = [
+    ["Tipo", esc(typeLabel(d))],
+    ["Endereço na rede", esc(d.address ? d.address + (d.port ? ":" + d.port : "") : "Sem IP cadastrado")],
+    ["Monitoramento", esc(d.monitor_name || "Sem nome")],
+    [tv || pc ? "Última prévia" : "Última imagem", when(d.shot_at)],
+  ];
+  if (d.kind === "vnc") facts.push(["Senha VNC", d.has_vnc ? "Guardada no agente" : "Não cadastrada (use Editar)"]);
+  if (tv || pc) facts.push(["Login na plataforma", d.has_login ? "Próprio deste painel" : "Padrão"]);
+  if (pc) facts.push(["Página", urlOk(d.monitor_url) ? `<a href="${esc(d.monitor_url)}" target="_blank" rel="noopener">${esc(d.monitor_url.replace(/^https?:\/\//, ""))}</a>` : "Não cadastrada (só a situação)", "full"]);
+  if (tv) {
+    facts.push(["Página da TV", urlOk(d.monitor_url) ? `<a href="${esc(d.monitor_url)}" target="_blank" rel="noopener">${esc(d.monitor_url.replace(/^https?:\/\//, ""))}</a>` : "Não cadastrada", "full"]);
+    facts.push(["Ao ligar a TV", d.auto_open ? "Abre a página sozinha" : "Não faz nada", "full"]);
+  }
+  $("#pFacts").innerHTML = facts.map(([k, v, cls]) => `<div class="${cls || ""}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  const id = d.id;
+  $("#pMain").innerHTML = tv
+    ? `<button class="btn primary" data-act="open_tv" data-id="${id}">Abrir na TV</button><button class="btn" data-act="screenshot" data-id="${id}">Atualizar prévia</button><button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`
+    : pc
+    ? (d.monitor_url ? `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar prévia</button>` : "") + `<button class="btn${d.monitor_url ? "" : " primary"}" data-act="check" data-id="${id}">Testar conexão</button>`
+    : `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar tela</button>${isAdmin() && d.enabled ? `<button class="btn" data-act="control" data-id="${id}">Controlar</button>` : ""}<button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`;
+  const nota = tv ? "A prévia é a página que esta TV deve mostrar, aberta no PC da empresa."
+    : pc && d.monitor_url ? "A prévia é a página que este computador deve mostrar, aberta no PC da empresa. Para ver a tela real, use o tipo Computador com VNC." : "";
+  $("#pNote").hidden = !nota; $("#pNote").textContent = nota;
+  renderLive();
+  $("#pAdmin").hidden = !isAdmin();
+  if (isAdmin()) $("#pAdmin").innerHTML = `<button class="btn quiet" data-act="edit" data-id="${id}">Editar</button><button class="btn quiet" data-act="toggle" data-id="${id}">${d.enabled ? "Desabilitar" : "Habilitar"}</button><button class="btn quiet danger" data-act="del" data-id="${id}">Excluir</button>`;
+}
+
+function renderHud(){
+  const on = devices.filter(d => stateOf(d)[0] === "online").length;
+  $("#cntOn").textContent = on; $("#cntAll").textContent = devices.length;
+  const seen = devices.filter(d => d.enabled && d.last_seen).map(d => +new Date(d.last_seen));
+  const ativo = seen.length && Date.now() - Math.max(...seen) < 180000;
+  $("#agentLamp").className = `lamp ${seen.length ? (ativo ? "online" : "offline") : "stale"}`;
+  $("#agentTxt").textContent = !seen.length ? "Aguardando o agente" : ativo ? "Agente conectado" : "Agente sem sinal";
+  $("#agent").title = ativo ? "O PC da empresa está respondendo" : "Confira se o agente está rodando no PC da empresa";
+  $("#btnOpenAll").hidden = !devices.some(d => d.kind === "tv" && d.enabled && d.monitor_url);
+  $("#emptyTxt").textContent = isAdmin() ? "Cadastre os computadores VNC e as Smart TVs que a central deve acompanhar." : "Peça ao administrador para cadastrar os painéis.";
+  $("#btnNewEmpty").hidden = !isAdmin();
+}
+function renderAll(){ renderHud(); if (view === "wall") renderWall(); renderList(); renderPanel(); updateCtrl(); }
+
+/* ---------- dados ---------- */
+let applyT = null;
+function applyChange(p){
+  if (p.eventType === "DELETE") devices = devices.filter(d => d.id !== (p.old && p.old.id));
+  else if (p.new && p.new.id) {
+    const i = devices.findIndex(d => d.id === p.new.id);
+    if (i >= 0) devices[i] = { ...devices[i], ...p.new };
+    else { devices.push(p.new); devices.sort((a, b) => a.name.localeCompare(b.name, "pt-BR")); }
+  }
+  clearTimeout(applyT);
+  applyT = setTimeout(() => { diffStates(false); if (!devices.some(d => d.id === selId)) selId = (devices[0] || {}).id || null; renderAll(); fetchImages(); }, 400);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#app").hidden) load(); });
+function diffStates(first){
+  devices.forEach(d => {
+    const [st] = stateOf(d), before = prevState[d.id];
+    if (!first && before && before !== st) {
+      if (st === "offline") logEvent(`${d.name} ficou sem conexão`, "bad");
+      else if (st === "online" && (before === "offline" || before === "stale")) logEvent(`${d.name} voltou`, "ok");
+      else if (st === "stale" && before === "online") logEvent(`${d.name}: o agente parou de responder`, "bad");
+    }
+    prevState[d.id] = st;
+  });
+}
+async function load(first = false){
+  const { data, error } = await sb.from("devices").select("*").order("name");
+  if (error) return toast("Não foi possível carregar os painéis: " + error.message);
+  devices = data || [];
+  diffStates(first);
+  if (first) { const on = devices.filter(d => stateOf(d)[0] === "online").length; logEvent(`Você entrou. ${on} de ${devices.length} painéis no ar.`); }
+  if (!devices.some(d => d.id === selId)) selId = (devices.find(d => d.enabled) || devices[0] || {}).id || null;
+  renderAll();
+  await fetchImages();
+}
+// Imagens: miniatura para o mural; imagem grande só da tela escolhida (e ao ampliar).
+// Um link novo só é pedido quando a imagem muda, então o navegador reaproveita o que já baixou.
+// Com a aba em segundo plano, nada é baixado.
+async function fetchImages(){
+  if (document.hidden) return;
+  const fresh = (c, d) => c && c.shot_at === d.shot_at && Date.now() - c.t < 3000000;
+  const paths = [], who = [];
+  devices.forEach(d => {
+    if (!d.shot_at) return;
+    const c = urlCache[d.id];
+    if (!fresh(c, d)) { paths.push(d.id + "_t.jpg"); who.push([d, "thumb"]); }
+    if ((d.id === selId || d.id === ctrlId) && !(fresh(c, d) && c.full)) { paths.push(d.id + ".jpg"); who.push([d, "full"]); }
+  });
+  if (!paths.length) return;
+  const { data } = await sb.storage.from("screens").createSignedUrls(paths, 3600);
+  (data || []).forEach((r, i) => {
+    if (!r.signedUrl) return;
+    const [d, kind] = who[i];
+    const c = urlCache[d.id] && urlCache[d.id].shot_at === d.shot_at ? urlCache[d.id] : { shot_at: d.shot_at, t: Date.now() };
+    c[kind] = r.signedUrl; urlCache[d.id] = c;
+  });
+  renderAll();
+}
+async function sendCommand(device_id, action, quiet){
+  const { data, error } = await sb.from("commands").insert({ device_id, action }).select("id").single();
+  if (error) { toast("O comando não foi enviado: " + error.message); return null; }
+  if (quiet) return data.id;
+  const nome = (devices.find(x => x.id === device_id) || {}).name || "";
+  const verbo = { open_tv: "Abrir na TV", screenshot: "Atualizar imagem", check: "Testar conexão" }[action];
+  toast(`${nome}: comando enviado. Aguardando o agente…`);
+  for (let i = 0; i < 60; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    const { data: c } = await sb.from("commands").select("status,result").eq("id", data.id).single();
+    if (c && c.status !== "pending") {
+      const ok = c.status === "done";
+      const txt = ok ? ((c.result || "").startsWith("ok") ? (action === "screenshot" ? "imagem atualizada." : "feito.") : c.result) : "não deu certo. " + c.result;
+      toast(`${nome}: ${txt}`); logEvent(`${verbo} em ${nome}: ${ok ? "feito" : "falhou. " + (c.result || "")}`, ok ? "ok" : "bad");
+      return data.id;
+    }
+  }
+  toast(`${nome}: o agente não respondeu em 2 minutos. Confira se ele está rodando no PC da empresa.`);
+  logEvent(`${verbo} em ${nome}: sem resposta do agente`, "bad");
+  return data.id;
+}
+async function zoom(id){
+  const d = devices.find(x => x.id === id); let c = urlCache[id]; if (!d || !c) return;
+  if (!c.full) {
+    const { data } = await sb.storage.from("screens").createSignedUrl(id + ".jpg", 3600);
+    if (data && data.signedUrl) c.full = data.signedUrl;
+  }
+  const img = $("#dlgZoom img"); img.src = c.full || c.thumb; img.alt = `Tela de ${d.name}`;
+  $("#dlgZoom").showModal();
+}
+document.addEventListener("click", async e => {
+  const cl = e.target.closest("[data-close]"); if (cl) return $("#" + cl.dataset.close).close();
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act, d = devices.find(x => x.id === id);
+  if (act === "zoom") return zoom(id);
+  if (act === "control") return openCtrl(id);
+  if (["screenshot", "check", "open_tv"].includes(act)) { b.disabled = true; try { await sendCommand(id, act); } finally { b.disabled = false; } return; }
+  if (!isAdmin() || !d) return;
+  if (act === "edit") return openDevice(d);
+  if (act === "toggle") { await sb.from("devices").update({ enabled: !d.enabled }).eq("id", id); toast(d.enabled ? `${d.name} desabilitado.` : `${d.name} habilitado.`); }
+  if (act === "del") { if (!confirm(`Excluir ${d.name}? As imagens e o histórico dele somem da central.`)) return; await sb.from("devices").delete().eq("id", id); toast(`${d.name} excluído.`); }
+  load();
+});
+
+/* ---------- controle remoto (computador com VNC, só administradores) ---------- */
+let ctrlId = null, ctrlBusy = false, ctrlClick = "1", ctrlDotT = null;
+function ctrlStatus(t, busy){ const e = $("#ctrlSt"); e.textContent = t; e.classList.toggle("busy", !!busy); $("#ctrlView").classList.toggle("busy", !!busy); }
+function updateCtrl(){
+  if (!ctrlId || !$("#dlgCtrl").open) return;
+  const d = devices.find(x => x.id === ctrlId), c = urlCache[ctrlId];
+  if (!d) return;
+  $("#ctrlName").textContent = `Controlar ${d.name}`;
+  const src = c && (c.full || c.thumb);
+  const img = $("#ctrlImg");
+  if (src && img.getAttribute("src") !== src) img.src = src;
+  if (!ctrlBusy) ctrlStatus(d.shot_at ? `Tela de ${hhmm(new Date(d.shot_at))}` : "Sem imagem ainda. Clique em Atualizar tela.");
+}
+function openCtrl(id){
+  if (!isAdmin()) return;
+  ctrlId = id; selId = id; ctrlBusy = false;
+  $("#dlgCtrl").showModal(); updateCtrl(); fetchImages(); pingLive();
+  if (!urlCache[id]) ctrlSend("screenshot");
+}
+$("#dlgCtrl").addEventListener("close", () => { ctrlId = null; });
+$$("[data-click]").forEach(b => b.onclick = () => { ctrlClick = b.dataset.click; $$("[data-click]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
+async function ctrlSend(action, payload, desc){
+  if (ctrlBusy || !ctrlId) return;
+  const nome = (devices.find(x => x.id === ctrlId) || {}).name || "";
+  ctrlBusy = true; ctrlStatus(`Enviando ${desc || "pedido"}…`, true);
+  const { data, error } = await sb.from("commands").insert({ device_id: ctrlId, action, payload: payload || null }).select("id").single();
+  if (error) { ctrlBusy = false; ctrlStatus("Não foi enviado: " + error.message); return; }
+  for (let i = 0; i < 45; i++) {
+    await new Promise(r => setTimeout(r, i < 10 ? 700 : 1500));
+    const { data: c } = await sb.from("commands").select("status,result").eq("id", data.id).single();
+    if (c && c.status !== "pending") {
+      ctrlBusy = false;
+      if (c.status === "done") {
+        ctrlStatus((c.result || "").includes("não mudou") ? "Feito. A tela não mudou." : "Feito. Carregando a tela nova…", true);
+        setTimeout(() => { if (!ctrlBusy) updateCtrl(); }, 2500);
+        logEvent(`${desc ? desc[0].toUpperCase() + desc.slice(1) : "Ação"} em ${nome}`, "ok");
+      } else { ctrlStatus("Não deu certo: " + c.result); logEvent(`Controle de ${nome}: ${c.result}`, "bad"); }
+      $("#ctrlDot")?.remove();
+      return;
+    }
+  }
+  ctrlBusy = false; ctrlStatus("O agente não respondeu. Confira se ele está rodando no PC da empresa.");
+}
+$("#ctrlImg").addEventListener("click", e => {
+  if (ctrlBusy) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  $("#ctrlDot")?.remove();
+  const dot = document.createElement("span"); dot.className = "ctrl-dot"; dot.id = "ctrlDot";
+  dot.style.left = (e.clientX - r.left) + "px"; dot.style.top = (e.clientY - r.top) + "px";
+  $("#ctrlView").appendChild(dot);
+  const payload = { x: +x.toFixed(4), y: +y.toFixed(4), double: ctrlClick === "2", button: ctrlClick === "r" ? "right" : "left" };
+  ctrlSend("click", payload, ctrlClick === "2" ? "clique duplo" : ctrlClick === "r" ? "clique com o botão direito" : "clique");
+});
+$("#ctrlTypeForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const t = $("#ctrlText").value; if (!t && !$("#ctrlEnter").checked) return;
+  ctrlSend("type", { text: t, enter: $("#ctrlEnter").checked }, "texto digitado").then(() => { $("#ctrlText").value = ""; });
+});
+$$("[data-key]").forEach(b => b.onclick = () => {
+  if (b.dataset.key === "alt-f4" && !confirm("Fechar a janela que está aberta nesse computador?")) return;
+  ctrlSend("key", { key: b.dataset.key }, `tecla ${b.textContent.replace(/ \(.*\)/, "")}`);
+});
+document.querySelector("[data-ctrl-refresh]").onclick = () => ctrlSend("screenshot", null, "atualização da tela");
+
+/* ---------- senhas trancadas para o agente ---------- */
+// O navegador tranca a senha com a chave pública do agente (RSA-OAEP / SHA-256).
+// Só o agente, no PC da empresa, tem a chave que abre. A linha some do banco assim que ele guarda.
+let agentKey = null;
+async function getAgentKey(){
+  if (agentKey) return agentKey;
+  if (!window.crypto || !crypto.subtle) throw new Error("abra a central pelo endereço https:// para cadastrar senhas.");
+  const { data } = await sb.from("agent_keys").select("public_key,default_login_at").eq("id", 1).maybeSingle();
+  if (!data || !data.public_key) throw new Error("o agente ainda não publicou a chave dele. Atualize o agente no PC da empresa e deixe ele ligado.");
+  const der = Uint8Array.from(atob(data.public_key), c => c.charCodeAt(0));
+  agentKey = await crypto.subtle.importKey("spki", der, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+  return agentKey;
+}
+async function sealed(obj){
+  const ct = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, await getAgentKey(), new TextEncoder().encode(JSON.stringify(obj)));
+  let bin = ""; new Uint8Array(ct).forEach(b => bin += String.fromCharCode(b)); return btoa(bin);
+}
+async function sendSecret(device_id, kind, obj){
+  const ciphertext = obj ? await sealed(obj) : null;
+  const { error } = await sb.from("secret_inbox").insert({ device_id: device_id || null, kind, ciphertext });
+  if (error) throw new Error(error.message);
+}
+$("#btnLoginDef").onclick = async () => {
+  $("#menuMe").hidden = true; $("#ldUser").value = $("#ldPw").value = ""; $("#ldErr").textContent = "";
+  const { data } = await sb.from("agent_keys").select("default_login_at").eq("id", 1).maybeSingle();
+  $("#ldHint").textContent = data && data.default_login_at ? `Último login padrão recebido pelo agente: ${when(data.default_login_at).toLowerCase()}.` : "A senha vai trancada só para o agente da empresa.";
+  $("#dlgLogin").showModal(); $("#ldUser").focus();
+};
+$("#loginDefForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const u = $("#ldUser").value.trim(), pw = $("#ldPw").value;
+  if (!u || !pw) return $("#ldErr").textContent = "Preencha o usuário e a senha.";
+  try { await sendSecret(null, "plataforma", { usuario: u, senha: pw }); }
+  catch (e2) { return $("#ldErr").textContent = "Não foi guardado: " + e2.message; }
+  $("#dlgLogin").close(); toast("Login padrão enviado. O agente guarda em alguns segundos."); logEvent("Login padrão da plataforma enviado ao agente");
+});
+
+// o aviso de erro some assim que a pessoa volta a digitar
+[["#loginDefForm", "#ldErr"], ["#devForm", "#devErr"]].forEach(([f, e]) => $(f).addEventListener("input", () => { $(e).textContent = ""; }));
+
+/* ---------- modo ao vivo ---------- */
+// Enquanto você olha um computador com VNC, a central avisa o agente a cada 10 s,
+// e ele manda uma imagem nova a cada 3 s (só quando a tela muda).
+// Pausa sozinho após 10 min sem você mexer na página, ou com a aba em segundo plano, para poupar o plano grátis.
+const LIVE_IDLE = 10 * 60 * 1000;
+let lastInteract = Date.now();
+function liveCandidate(){
+  const id = ctrlId || selId, d = devices.find(x => x.id === id);
+  return d && d.kind === "vnc" && d.enabled && d.has_vnc !== false && stateOf(d)[0] !== "offline" ? d : null;
+}
+const livePaused = () => Date.now() - lastInteract > LIVE_IDLE;
+function liveTarget(){ return document.hidden || $("#app").hidden || livePaused() ? null : liveCandidate(); }
+function renderLive(){
+  const e = $("#pLive"), cand = liveCandidate(), d = liveTarget();
+  const same = d && d.id === selId, paused = !d && cand && cand.id === selId && livePaused();
+  e.className = "live" + (same ? " on" : paused ? " paused" : "");
+  e.querySelector("span").textContent = same ? "Ao vivo" : paused ? "Ao vivo pausado. Toque para continuar." : "";
+  e.title = same ? "Imagem nova a cada 3 segundos, quando a tela muda" : "";
+}
+let lastPing = { id: null, t: 0 };
+async function pingLive(force){
+  renderLive();
+  const d = liveTarget(); if (!d) return;
+  if (!force && lastPing.id === d.id && Date.now() - lastPing.t < 8000) return;  // a tela muda a cada 3 s; o aviso basta a cada 10
+  lastPing = { id: d.id, t: Date.now() };
+  await sb.from("live_watch").upsert({ device_id: d.id, until: new Date(Date.now() + 25000).toISOString() });
+}
+["pointerdown", "keydown", "wheel", "touchstart"].forEach(ev => addEventListener(ev, () => {
+  const was = livePaused(); lastInteract = Date.now(); if (was) pingLive(true);
+}, { passive: true }));
+$("#pLive").addEventListener("click", () => { lastInteract = Date.now(); pingLive(true); });
+setInterval(() => pingLive(true), 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pingLive(true); });
+
+/* ---------- cadastro ---------- */
+const kindNow = () => document.querySelector('input[name="kind"]:checked').value;
+function syncKind(){
+  const k = kindNow();
+  $$(".tvonly").forEach(e => e.hidden = k !== "tv");
+  $$(".urlfield").forEach(e => e.hidden = k === "vnc");
+  $$(".vncfield").forEach(e => e.hidden = k !== "vnc");
+  $$(".loginfield").forEach(e => e.hidden = k === "vnc");
+  $("#fUrlLbl").textContent = k === "tv" ? "Página que a TV deve mostrar" : "Página que este computador mostra (opcional: sem ela, só a situação)";
+}
+$$('input[name="kind"]').forEach(r => r.addEventListener("change", syncKind));
+function openDevice(d){
+  editingId = d ? d.id : null;
+  $("#devTitle").textContent = d ? `Editar ${d.name}` : "Novo equipamento";
+  $("#devSave").textContent = d ? "Salvar alterações" : "Cadastrar";
+  document.querySelector(`input[name="kind"][value="${d ? d.kind : "pc"}"]`).checked = true;
+  $("#fName").value = d ? d.name : ""; $("#fBrand").value = d && d.brand ? d.brand : "";
+  $("#fAddr").value = d ? d.address || "" : ""; $("#fPort").value = d && d.port ? d.port : "";
+  $("#fMon").value = d ? d.monitor_name || "" : ""; $("#fUrl").value = d ? d.monitor_url || "" : "";
+  $("#fAuto").checked = !!(d && d.auto_open); $("#devErr").textContent = "";
+  $("#fVncPw").value = ""; $("#fLogUser").value = ""; $("#fLogPw").value = ""; $("#fLogDel").checked = false;
+  $("#fVncHint").textContent = d && d.has_vnc ? "Já existe uma senha guardada no agente. Deixe vazio para manter." : "A senha vai trancada só para o agente da empresa: ninguém mais consegue ler, nem no Supabase.";
+  $("#fVncHint").className = "hint" + (d && d.has_vnc ? " ok" : "");
+  $("#fLogHint").textContent = d && d.has_login ? "Este painel já tem um login próprio. Preencha para trocar." : "Deixe vazio para usar o login padrão (menu Conta).";
+  $("#fLogDelWrap").hidden = !(d && d.has_login);
+  syncKind(); $("#dlgDevice").showModal(); $("#fName").focus();
+}
+$("#btnNew").onclick = () => openDevice(null);
+$("#btnNewEmpty").onclick = () => openDevice(null);
+$("#devForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const err = t => { $("#devErr").textContent = t; };
+  const name = $("#fName").value.trim(), kind = kindNow(), tv = kind === "tv";
+  const monitor_url = kind !== "vnc" ? $("#fUrl").value.trim() : "";
+  if (!name) return err("Dê um nome ao equipamento.");
+  if (tv && !$("#fBrand").value) return err("Escolha a marca da TV.");
+  if (monitor_url && !urlOk(monitor_url)) return err("O endereço da página precisa começar com http:// ou https://");
+  if (kind !== "vnc" && !$("#fLogUser").value.trim() !== !$("#fLogPw").value) return err("Para o login próprio do painel, preencha o usuário e a senha.");
+  const row = { name, kind, address: $("#fAddr").value.trim(), port: $("#fPort").value ? +$("#fPort").value : null,
+    monitor_name: $("#fMon").value.trim(), brand: tv ? $("#fBrand").value : null, monitor_url, auto_open: tv && $("#fAuto").checked };
+  const { data, error } = editingId
+    ? await sb.from("devices").update(row).eq("id", editingId).select("id").single()
+    : await sb.from("devices").insert(row).select("id").single();
+  if (error) return err("Não foi possível salvar: " + error.message);
+  const devId = editingId || (data && data.id);
+  try {
+    if (kind === "vnc" && $("#fVncPw").value) await sendSecret(devId, "vnc", { senha: $("#fVncPw").value });
+    if (kind !== "vnc" && $("#fLogUser").value && $("#fLogPw").value) await sendSecret(devId, "plataforma", { usuario: $("#fLogUser").value.trim(), senha: $("#fLogPw").value });
+    else if (kind !== "vnc" && $("#fLogDel").checked) await sendSecret(devId, "plataforma", null);
+  } catch (e2) {
+    if (!editingId) editingId = devId;
+    return err("O equipamento foi salvo, mas a senha não: " + e2.message);
+  }
+  const mandouSenha = (kind === "vnc" && $("#fVncPw").value) || (kind !== "vnc" && ($("#fLogPw").value || $("#fLogDel").checked));
+  $("#dlgDevice").close();
+  toast((editingId ? `${name}: alterações salvas.` : `${name} cadastrado.`) + (mandouSenha ? " A senha chega ao agente em alguns segundos." : ""));
+  logEvent(editingId ? `${name} editado` : `${name} cadastrado`);
+  if (data && data.id) selId = data.id;
+  load();
+});
+
+/* ---------- usuários, conta, senha ---------- */
+async function loadUsers(){
+  const { data } = await sb.from("profiles").select("*").order("email");
+  $("#users").innerHTML = (data || []).map(u => `<tr><td>${esc(u.email)}</td><td>
+    <select data-user="${u.id}" ${u.id === me.id ? "disabled title=\"Você não pode mudar o seu próprio perfil\"" : ""} aria-label="Perfil de ${esc(u.email)}">
+    <option value="operator" ${u.role === "operator" ? "selected" : ""}>Operador</option><option value="admin" ${u.role === "admin" ? "selected" : ""}>Administrador</option></select></td></tr>`).join("");
+}
+$("#btnUsers").onclick = async () => { $("#menuMe").hidden = true; await loadUsers(); $("#dlgUsers").showModal(); };
+$("#users").addEventListener("change", async e => {
+  const { error } = await sb.from("profiles").update({ role: e.target.value }).eq("id", e.target.dataset.user);
+  toast(error ? "Perfil não alterado: " + error.message : "Perfil alterado.");
+});
+$("#btnMe").onclick = e => { e.stopPropagation(); const m = $("#menuMe"); m.hidden = !m.hidden; $("#btnMe").setAttribute("aria-expanded", String(!m.hidden)); };
+document.addEventListener("click", e => { if (!e.target.closest(".tools")) { $("#menuMe").hidden = true; $("#btnMe").setAttribute("aria-expanded", "false"); } });
+$("#btnOut").onclick = () => sb.auth.signOut().then(showLogin);
+$("#btnPass").onclick = () => { $("#menuMe").hidden = true; $("#p1").value = $("#p2").value = ""; $("#passErr").textContent = ""; $("#dlgPass").showModal(); $("#p1").focus(); };
+$("#passForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const p1 = $("#p1").value, p2 = $("#p2").value;
+  if (p1.length < 12) return $("#passErr").textContent = "A senha precisa ter 12 caracteres ou mais.";
+  if (p1 !== p2) return $("#passErr").textContent = "As duas senhas não são iguais.";
+  const { error } = await sb.auth.updateUser({ password: p1 });
+  if (error) return $("#passErr").textContent = "Senha não alterada: " + error.message;
+  $("#dlgPass").close(); toast("Senha alterada.");
+});
+
+/* ---------- visões ---------- */
+function setView(v){
+  view = v;
+  $$("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+  $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
+  $("#room3d").classList.toggle("listing", v === "list");
+  try { localStorage.setItem("uptime_view", v); } catch (e) {}
+  renderAll();
+}
+$$("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
+$("#btnOpenAll").onclick = async () => {
+  const alvo = devices.filter(d => d.kind === "tv" && d.enabled && d.monitor_url);
+  if (!alvo.length || !confirm(`Abrir a página de monitoramento em ${alvo.length} TV(s)?`)) return;
+  for (const d of alvo) await sendCommand(d.id, "open_tv", true);
+  toast(`Comando enviado para ${alvo.length} TV(s). Confira nas próprias TVs.`);
+  logEvent(`Abrir em todas as TVs: enviado para ${alvo.length}`);
+};
+
+/* ---------- entrada / sessão ---------- */
+function showLogin(){
+  $("#app").hidden = true; $("#room").hidden = false; $("#room").classList.remove("leaving");
+  booted = false; $("#wall").innerHTML = ""; clearInterval(tick);
+  requestAnimationFrame(() => { Net.start(); startReadout(); });
+}
+$("#loginForm").addEventListener("submit", async e => {
+  e.preventDefault(); $("#loginErr").textContent = "";
+  const email = $("#email").value.trim(), password = $("#pass").value;
+  if (!email || !password) return $("#loginErr").textContent = "Preencha o e-mail e a senha.";
+  if (!configured) return $("#loginErr").textContent = "A central ainda não foi ligada ao Supabase. Preencha a URL e a anon key no index.html.";
+  $("#btnIn").disabled = true; $("#btnIn").textContent = "Conectando…";
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  $("#btnIn").disabled = false; $("#btnIn").textContent = "Entrar";
+  if (error) return $("#loginErr").textContent = "E-mail ou senha não conferem.";
+  // transição: a câmera avança para dentro da rede e a sala acende
+  $("#room").classList.add("leaving"); Net.dive();
+  setTimeout(() => start(data.user), reduceMotion ? 0 : 750);
+});
+async function start(user){
+  const { data } = await sb.from("profiles").select("*").eq("id", user.id).single();
+  me = data || { id: user.id, email: user.email, role: "operator" };
+  Net.stop(); clearInterval(clockT);
+  $("#room").hidden = true; $("#app").hidden = false;
+  $("#meTxt").textContent = `${me.email}, ${isAdmin() ? "administrador" : "operador"}`;
+  $("#btnNew").hidden = $("#btnUsers").hidden = $("#btnLoginDef").hidden = !isAdmin();
+  let v = "wall"; try { v = localStorage.getItem("uptime_view") || "wall"; } catch (e) {}
+  view = v; $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
+  await load(true); setView(view);
+  // tempo real: aplica a linha que mudou, sem baixar a lista inteira de novo (economiza tráfego)
+  sb.channel("devices").on("postgres_changes", { event: "*", schema: "public", table: "devices" }, applyChange).subscribe();
+  clearInterval(tick); let n = 0;
+  tick = setInterval(() => {
+    if (document.hidden) return;
+    if (++n % 10 === 0) return load(); // a cada 5 min, confere a lista inteira
+    diffStates(false); renderAll(); fetchImages();
+  }, 30000);
+}
+(async function boot(){
+  const { data: { session } } = configured ? await sb.auth.getSession() : { data: { session: null } };
+  session ? start(session.user) : showLogin();
+  sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") showLogin(); });
+})();
+</script>
+</body>
+</html>
+!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070c18">
+<title>Uptime – Central de controle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+/* =====================================================================
+   Uptime · sistema visual v5 (ver DESIGN-SYSTEM.md)
+   ===================================================================== */
+:root{
+  /* cor */
+  --night:#070c18; --deep:#0d1528; --surface:#131d33; --raised:#1b2843; --line:#26365a;
+  --ink:#e8eef7; --mute:#8e9bb3; --dim:#56637c;
+  --amber:#f4ab3d; --amber-ink:#241604; --signal:#7cc4ff; --ok:#5ad596; --bad:#ff6b5e; --idle:#8a96aa;
+  --bezel:#03060b;
+  /* tipo */
+  --t-display:clamp(32px,3.6vw,48px); --t-h1:clamp(24px,2.3vw,30px); --t-h2:20px;
+  --t-body:15px; --t-small:13px; --t-micro:12px;
+  /* espaço */
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:24px; --s-6:32px; --s-7:48px;
+  /* raio */
+  --r-control:8px; --r-panel:12px; --r-sheet:18px; --r-pill:999px;
+  /* elevação */
+  --e-1:0 1px 0 #ffffff0d inset; --e-2:0 24px 60px -24px #000d; --e-3:0 40px 100px -30px #000;
+  /* movimento */
+  --m-fast:150ms; --m-base:320ms; --m-slow:700ms; --ease:cubic-bezier(.2,.8,.2,1);
+  /* layout */
+  --hud-h:64px; --panel-w:400px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  overflow-x:hidden;
+  background:var(--night); color:var(--ink);
+  font-family:Archivo,"Segoe UI",system-ui,sans-serif; font-size:var(--t-body); line-height:1.5;
+  font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:3px;border-radius:6px}
+.wide{font-stretch:125%}
+
+/* ---------- componentes base ---------- */
+.btn{
+  appearance:none; background:var(--raised); border:1px solid var(--line); border-radius:var(--r-control);
+  padding:9px 15px; font-weight:560; cursor:pointer; white-space:nowrap; box-shadow:var(--e-1);
+  transition:border-color var(--m-fast),background var(--m-fast),color var(--m-fast);
+}
+.btn:hover{border-color:#41557c;background:#233353}
+.btn:disabled{opacity:.5;cursor:progress}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:var(--amber-ink);font-weight:660}
+.btn.primary:hover{background:#ffbb57}
+.btn.quiet{background:transparent;border-color:transparent;box-shadow:none;color:var(--mute)}
+.btn.quiet:hover{color:var(--ink);background:var(--raised)}
+.btn.danger:hover{color:var(--bad)}
+.lamp{width:9px;height:9px;border-radius:50%;background:var(--idle);flex:none;display:inline-block}
+.lamp.online{background:var(--ok);box-shadow:0 0 0 3px #5ad59622,0 0 10px #5ad59688}
+.lamp.offline{background:var(--bad);box-shadow:0 0 0 3px #ff6b5e22,0 0 10px #ff6b5e88}
+.lamp.stale{background:transparent;border:1.5px dashed var(--idle)}
+.lamp.disabled{background:#2c384d}
+.lamp.amber{background:var(--amber);box-shadow:0 0 0 4px #f4ab3d26,0 0 14px #f4ab3daa}
+.field{display:grid;gap:6px}
+.field label{font-size:var(--t-small);color:var(--mute)}
+.field input,.field select{
+  background:#0a1222; border:1px solid var(--line); border-radius:var(--r-control); padding:11px 13px; width:100%;
+  transition:border-color var(--m-fast);
+}
+.field input:focus,.field select:focus{border-color:var(--amber);outline:none}
 .err{color:var(--bad);font-size:13.5px;min-height:20px;margin:0}
 .mark{display:inline-flex;align-items:center;gap:12px}
 .mark .word{font-stretch:125%;font-weight:820;font-size:21px;letter-spacing:-.02em;display:inline-flex;align-items:center;gap:10px}
