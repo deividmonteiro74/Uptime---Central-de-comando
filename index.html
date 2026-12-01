@@ -163,6 +163,37 @@ button,input,select{font:inherit;color:inherit}
   touch-action:pan-y; user-select:none; cursor:grab;
 }
 .stage.dragging{cursor:grabbing}
+/* ---------- alertas: painéis com problema saem do mural e ficam no topo, piscando ---------- */
+:root{--al-h:212px}
+.alertas{position:absolute;left:0;right:0;top:var(--hud-h);height:var(--al-h);z-index:3;padding:14px clamp(16px,2.4vw,28px) 0;
+  background:linear-gradient(180deg,#1a0c12f2 0%,#12080de6 70%,transparent 100%);border-bottom:1px solid #4a1a22}
+.room3d.alerting .stage{top:calc(var(--hud-h) + var(--al-h))}
+.al-head{display:flex;align-items:baseline;gap:4px 12px;margin-bottom:10px;flex-wrap:wrap}
+.al-head b{font-stretch:125%;font-weight:760;font-size:17px;color:#ffd9d4;letter-spacing:-.01em}
+.al-head span{color:#e0a39c;font-size:13px}
+.al-row{display:flex;gap:14px;overflow-x:auto;padding:4px 4px 12px;scrollbar-width:thin}
+.alerta{flex:none;width:280px;display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:start;text-align:left;
+  background:#1d0d14;border:2px solid var(--bad);border-radius:12px;padding:10px;color:var(--ink);cursor:pointer;
+  animation:pisca 1.1s ease-in-out infinite}
+.alerta:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.alerta.ciente{animation:none;border-color:#7a2b33;box-shadow:none}
+.alerta.sel{background:#2a121b}
+@keyframes pisca{0%,100%{box-shadow:0 0 0 0 #ff6b5e00,0 0 14px #ff6b5e55;border-color:var(--bad)}50%{box-shadow:0 0 0 6px #ff6b5e33,0 0 26px #ff6b5ecc;border-color:#ffb3aa}}
+@media (prefers-reduced-motion:reduce){.alerta{animation:none;box-shadow:0 0 0 3px #ff6b5e55}}
+.al-thumb{aspect-ratio:16/9;border-radius:6px;background:#060a12 center/cover no-repeat;position:relative;overflow:hidden;filter:saturate(.7)}
+.al-thumb::after{content:"";position:absolute;inset:0;background:#ff3b2f22}
+.al-txt b{display:block;font-weight:700;font-size:14.5px;line-height:1.25;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.al-txt .al-prob{display:block;color:#ff9c92;font-weight:600;font-size:13px}
+.al-txt .al-desde{display:block;color:#c58f8a;font-size:12px;margin-top:2px}
+.al-acts{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end}
+.al-acts span{font-size:12.5px;padding:5px 10px;border-radius:7px;border:1px solid #5a2a31;color:#ffd0ca}
+.al-acts span:hover{background:#3a1820}
+.bad-chip{background:var(--bad);color:#2a0606;border:0;border-radius:999px;font:inherit;font-weight:700;font-size:13px;padding:4px 11px;cursor:pointer;animation:pisca-chip 1.1s ease-in-out infinite}
+@keyframes pisca-chip{50%{background:#ffb3aa}}
+@media (prefers-reduced-motion:reduce){.bad-chip{animation:none}}
+tr.pick.problema td{background:#2a0f16}
+td .dim{color:var(--dim)}
+tr.pick.problema td.nm{box-shadow:inset 3px 0 0 var(--bad)}
 /* bordas do mural somem no escuro: a parede continua para os lados */
 .stage{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 9%,#000 91%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 9%,#000 91%,transparent 100%)}
 .stage .floorline{position:absolute;left:0;right:0;top:var(--floor,78%);height:1px;background:linear-gradient(90deg,transparent,#2b3d62 25%,#2b3d62 75%,transparent)}
@@ -372,6 +403,9 @@ details.fgroup.flat{padding-top:14px}
   .empty,.listview{inset:0}
   .room3d.listing{height:auto;min-height:50vh;overflow:visible}
   .room3d.listing .listview{position:static}
+  .room3d.alerting{height:auto}
+  .alertas{position:static;height:auto}
+  .room3d.alerting .stage{position:relative;top:0;height:min(58vh,440px)}
   .panel{border-left:0;border-top:1px solid #1d2b4a}
   .hud .seg{display:none}
   .mviews{display:flex!important}
@@ -379,7 +413,7 @@ details.fgroup.flat{padding-top:14px}
   table,tbody,tr,td{display:block}
   tr.pick{padding:10px 0;border-bottom:1px solid #1c2a47}
   td{border:0;padding:2px 4px}
-  td.ip,td.mon{display:none}
+  td.ip,td.mon,td.disp{display:none}
   .grid2{grid-template-columns:1fr}
   .readout{display:none}
   .login{position:relative;left:auto;bottom:auto;margin:38vh auto 0;width:auto;padding:0 20px}
@@ -389,6 +423,7 @@ details.fgroup.flat{padding-top:14px}
   .rtop .sub,.clock-l{display:none}
   .hud .sub{display:none}
 }
+@media (max-width:520px){ .bad-chip .longo{display:none} .al-head span{display:none} }
 @media (max-width:520px){ .hud .status .cnt-label{display:none} .btn{padding:9px 12px} #btnNew{display:none} }
 .mviews{display:none;width:max-content;margin:0 auto}
 </style>
@@ -417,7 +452,7 @@ details.fgroup.flat{padding-top:14px}
     <dt>Conexão</dt><dd><i class="lamp" id="rdTlsLamp"></i><span id="rdTls"></span></dd>
     <dt>Seu aparelho</dt><dd><span id="rdDev"></span></dd>
   </dl>
-  <div class="credit">Criado por Deivid M. Monteiro · versão 6.4</div>
+  <div class="credit">Criado por Deivid M. Monteiro · versão 7.0</div>
 </div>
 
 <!-- ============================ CENTRAL ============================ -->
@@ -427,6 +462,7 @@ details.fgroup.flat{padding-top:14px}
     <div class="status">
       <span title="Painéis respondendo agora"><b id="cntOn">0</b> de <b id="cntAll">0</b><span class="cnt-label">no ar</span></span>
       <span id="agent"><i class="lamp" id="agentLamp"></i><span class="agent-txt" id="agentTxt">Aguardando o agente</span></span>
+      <button class="bad-chip" id="cntBad" hidden type="button"></button>
     </div>
     <div class="spacer"></div>
     <div class="seg" role="group" aria-label="Forma de exibição">
@@ -454,6 +490,10 @@ details.fgroup.flat{padding-top:14px}
   </header>
 
   <section class="room3d" id="room3d">
+    <section class="alertas" id="alertas" hidden aria-label="Painéis que precisam de atenção" aria-live="polite">
+      <div class="al-head"><b id="alTitulo">Precisa de atenção</b><span id="alSub"></span></div>
+      <div class="al-row" id="alRow"></div>
+    </section>
     <div class="stage" id="stage">
       <div class="floor"></div><div class="floorline"></div>
       <div class="wall" id="wall"></div>
@@ -466,7 +506,7 @@ details.fgroup.flat{padding-top:14px}
     </div></div>
     <div class="listview" id="listview" hidden>
       <table>
-        <thead><tr><th>Painel</th><th>Tipo</th><th class="ip">Endereço IP</th><th class="mon">O que mostra</th><th>Situação</th><th>Última imagem</th></tr></thead>
+        <thead><tr><th>Painel</th><th>Tipo</th><th class="ip">Endereço IP</th><th class="mon">O que mostra</th><th>Situação</th><th class="disp">No ar (7 dias)</th><th>Última imagem</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -530,6 +570,7 @@ details.fgroup.flat{padding-top:14px}
         <div class="field"><label for="fMonitors">Monitores</label><select id="fMonitors"><option value="1">1</option><option value="2">2, lado a lado</option></select></div>
       </div>
       <p class="hint" id="fVncHint"></p>
+      <label class="chk" id="fFixWrap"><input type="checkbox" id="fFix"><div>Corrigir sozinho quando a tela sair do normal<span>Aperta F5 depois de 1 minuto e, se não resolver, reabre a página abaixo. Precisa da tela de referência marcada no painel lateral.</span></div></label>
       <label class="chk" id="fVncStopWrap" hidden><input type="checkbox" id="fVncStop"> Parar de usar o VNC neste computador</label>
     </div>
     <div class="fgroup pconly">
@@ -537,13 +578,15 @@ details.fgroup.flat{padding-top:14px}
       <div class="grid2">
         <div class="field"><label for="fTvIp">IP da TV</label><input id="fTvIp" placeholder="192.168.1.80" inputmode="decimal"></div>
         <div class="field"><label for="fTvBrand">Marca da TV</label><select id="fTvBrand"><option value="samsung">Samsung</option><option value="lg">LG</option><option value="">Outra</option></select></div>
+        <div class="field"><label for="fTv2Ip">IP da 2ª TV (se tiver)</label><input id="fTv2Ip" placeholder="192.168.1.81" inputmode="decimal"></div>
+        <div class="field"><label for="fTv2Brand">Marca da 2ª TV</label><select id="fTv2Brand"><option value="samsung">Samsung</option><option value="lg">LG</option><option value="">Outra</option></select></div>
       </div>
       <p class="hint">Com o IP da TV na rede, a central avisa quando ela está desligada e consegue ligar e desligar a TV daqui (Samsung e LG).</p>
     </div>
     <details class="fgroup" id="fPage">
       <summary>Sem VNC? Mostrar a prévia pela página do painel</summary>
       <div class="field"><label for="fUrl" id="fUrlLbl">Endereço da página do painel</label><input id="fUrl" placeholder="https://" inputmode="url"></div>
-      <div class="sublogin">
+      <div class="sublogin" id="fLoginBox">
         <span class="sublbl">Login da plataforma só para este painel (opcional)</span>
         <div class="grid2"><input id="fLogUser" class="field-in" placeholder="Usuário" autocomplete="off" aria-label="Usuário da plataforma para este painel"><input id="fLogPw" class="field-in" type="password" placeholder="Senha" autocomplete="new-password" aria-label="Senha da plataforma para este painel"></div>
         <p class="hint" id="fLogHint"></p>
@@ -660,7 +703,7 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "6.4 (01/12)";
+const VERSAO = "7.0 (01/12)";
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
 const SUPABASE_ANON_KEY = CFG.key || "COLE_AQUI_A_PUBLISHABLE_KEY";
@@ -880,7 +923,10 @@ function when(iso){
   const d = new Date(iso), hoje = new Date(), h = hhmm(d);
   return d.toDateString() === hoje.toDateString() ? `Hoje às ${h}` : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${h}`;
 }
-const tvOff = d => d.tv_status === "standby" || d.tv_status === "off";
+const apagada = st => st === "standby" || st === "off";
+const tvsDesligadas = d => [d.tv_address && apagada(d.tv_status) ? (d.tv2_address ? "TV 1" : "TV") : null,
+  d.tv2_address && apagada(d.tv2_status) ? "TV 2" : null].filter(Boolean);
+const tvOff = d => (d.kind === "tv" ? apagada(d.tv_status) : tvsDesligadas(d).length > 0);
 function stateOf(d){
   if (!d.enabled) return ["disabled", "Desabilitado"];
   if (!d.last_seen) return ["unknown", "Aguardando o agente"]; // recém-cadastrado: o agente ainda não testou
@@ -889,7 +935,8 @@ function stateOf(d){
     if (d.status === "offline") return ["offline", "Desligada ou sem rede"];
     if (d.status === "online" && d.tv_status === "standby") return ["warn", "TV desligada"];
   } else if (d.status === "online") {
-    if (d.tv_address && tvOff(d)) return ["warn", "TV desligada"];   // o computador está ligado, mas a TV dele não
+    const offs = tvsDesligadas(d);  // o computador está ligado, mas a TV dele não
+    if (offs.length) return ["warn", offs.length === 2 ? "TVs desligadas" : `${offs[0]} desligada`];
     if (d.screen_ok === false) return ["warn", "Tela fora do normal"];
   }
   return d.status === "online" ? ["online", "No ar"] : d.status === "offline" ? ["offline", d.kind === "tv" ? "Desligada ou sem rede" : "Computador desligado"] : ["unknown", "Aguardando"];
@@ -951,7 +998,7 @@ function screenMsg(d, st){
   if (st === "disabled") return `<b>${esc(d.name)}</b>Desabilitado na central`;
   if (st === "offline") return urlCache[d.id] ? "Sem conexão. Esta é a última imagem." : `<b>${esc(d.name)}</b>Sem conexão`;
   if (st === "warn") { const curto = stateOf(d)[1];
-    const longo = curto === "TV desligada" ? (d.kind === "tv" ? "TV desligada" : "A TV deste computador está desligada") : "Tela diferente da tela de referência";
+    const longo = /desligad/.test(curto) ? (d.kind === "tv" ? "TV desligada" : `${curto} deste computador`) : "Tela diferente da tela de referência";
     return urlCache[d.id] ? curto : `<b>${esc(d.name)}</b>${longo}`; }
   if (st === "stale") return `<b>${esc(d.name)}</b>O agente não responde há mais de 3 minutos`;
   if (st === "unknown" && !d.last_seen) return `<b>${esc(d.name)}</b>Aguardando o agente testar este painel (até 1 minuto)`;
@@ -969,7 +1016,7 @@ function renderWall(){
   $("#empty").hidden = devices.length > 0;
   $("#hint").hidden = devices.length < 2;
   const have = new Map([...wall.children].map(e => [e.dataset.id, e]));
-  const els = devices.map((d, i) => {
+  const els = devices.filter(d => !problema(d)).map((d, i) => {
     let el = have.get(d.id);
     if (!el) { el = screenEl(d.id); if (!booted) { el.classList.add("boot"); el.style.setProperty("--i", i); } }
     have.delete(d.id); wall.appendChild(el);
@@ -1046,16 +1093,19 @@ function select(id, center = true){
 
 /* ---------- lista e painel lateral ---------- */
 function renderList(){
-  $("#rows").innerHTML = devices.map(d => {
+  const ordem = devices.slice().sort((a, b) => problema(b) - problema(a));
+  $("#rows").innerHTML = ordem.map(d => {
     const [st, label] = stateOf(d);
-    return `<tr class="pick${d.id === selId ? " sel" : ""}" data-id="${d.id}" tabindex="0">
+    return `<tr class="pick${d.id === selId ? " sel" : ""}${problema(d) ? " problema" : ""}" data-id="${d.id}" tabindex="0">
       <td class="nm"><span><i class="lamp ${st}"></i>${esc(d.name)}</span></td>
       <td>${esc(typeLabel(d))}</td>
       <td class="ip"><span class="m">${esc(d.address || "Sem IP")}${d.port ? ":" + d.port : ""}</span></td>
       <td class="mon">${esc(d.monitor_name || "")}</td>
       <td class="st-${st}">${label}</td>
+      <td class="disp">${noAr7.porId[d.id] ? `${pct(noAr7.porId[d.id].frac)}${noAr7.porId[d.id].quedas ? ` <span class="dim">(${noAr7.porId[d.id].quedas} ${noAr7.porId[d.id].quedas === 1 ? "queda" : "quedas"})</span>` : ""}` : "…"}</td>
       <td><span class="m">${when(d.shot_at)}</span></td></tr>`;
   }).join("");
+  if (view === "list") calcularNoAr7();
 }
 $("#rows").addEventListener("click", e => { const r = e.target.closest("tr.pick"); if (r) { select(r.dataset.id, false); if (innerWidth <= 900) $("#panel").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); } });
 $("#rows").addEventListener("keydown", e => { if (e.key === "Enter") e.target.closest("tr.pick")?.click(); });
@@ -1083,10 +1133,14 @@ function renderPanel(){
   const ativar = (txt, link) => isAdmin() ? `${txt}. <button class="linkbtn" data-act="vnc" data-id="${d.id}">${link}</button>` : txt;
   if (d.kind === "vnc") facts.push(["Senha do VNC", d.has_vnc ? "Guardada no PC da empresa" : ativar("Falta cadastrar", "Cadastrar agora"), "full"]);
   if (pc) facts.push(["Tela real (VNC)", ativar("Não usa", "Cadastrar senha do VNC"), "full"]);
-  if (tv || d.tv_address) {
-    const tvTxt = { on: "Ligada", standby: "Desligada (em espera)", off: "Desligada ou fora da rede" }[d.tv_status] || "Ainda não verificada";
-    facts.push([tv ? "Tela da TV" : "TV deste computador", esc(tvTxt) + (tv ? "" : ` <span class="dim">(${esc(d.tv_address)})</span>`), "full"]);
-  }
+  const TVTXT = { on: "Ligada", standby: "Desligada (em espera)", off: "Desligada ou fora da rede" };
+  if (tv) facts.push(["Tela da TV", esc(TVTXT[d.tv_status] || "Ainda não verificada"), "full"]);
+  if (!tv && d.tv_address) facts.push([d.tv2_address ? "TV 1" : "TV deste computador", esc(TVTXT[d.tv_status] || "Ainda não verificada") + ` <span class="dim">(${esc(d.tv_address)})</span>`, "full"]);
+  if (!tv && d.tv2_address) facts.push(["TV 2", esc(TVTXT[d.tv2_status] || "Ainda não verificada") + ` <span class="dim">(${esc(d.tv2_address)})</span>`, "full"]);
+  const na = noAr[d.id];
+  facts.push(["Tempo no ar", na && na.txt ? na.txt : "Calculando…", "full"]);
+  if (!na || Date.now() - na.t > 60000) calcularNoAr(d);
+  if (d.kind === "vnc" && d.has_vnc && d.auto_fix) facts.push(["Correção automática", d.ref_hash ? "Ligada: aperta F5 e reabre a página se a tela sair do normal" : "Ligada, mas falta marcar a tela de referência", "full"]);
   if (d.kind === "vnc" && d.has_vnc) facts.push(["Tela de referência", d.screen_ok === true ? "A tela está como deveria"
     : d.screen_ok === false ? "A tela está diferente da referência" : "Não marcada. Marque a tela certa para ser avisado quando ela mudar.", "full"]);
   if (tv || (pc && d.monitor_url)) facts.push(["Login da plataforma", d.has_login ? "Só deste painel" : "O padrão (menu Conta)"]);
@@ -1102,7 +1156,7 @@ function renderPanel(){
     : pc
     ? (d.monitor_url ? `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar prévia</button>` : "") + `<button class="btn${d.monitor_url ? "" : " primary"}" data-act="check" data-id="${id}">Testar conexão</button>`
     : `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar tela</button>${isAdmin() && d.enabled ? `<button class="btn" data-act="control" data-id="${id}">Controlar</button>` : ""}<button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`;
-  if (isAdmin() && d.enabled && (tv || d.tv_address)) $("#pMain").insertAdjacentHTML("beforeend",
+  if (isAdmin() && d.enabled && (tv || d.tv_address || d.tv2_address)) $("#pMain").insertAdjacentHTML("beforeend",
     tvOff(d) || (tv && d.status === "offline") ? `<button class="btn" data-act="tv_on" data-id="${id}">Ligar TV</button>` : `<button class="btn" data-act="tv_off" data-id="${id}">Desligar TV</button>`);
   const soUm = d.kind === "vnc" && d.monitors === 2 && aspecto[d.id] && aspecto[d.id] <= 2.4;
   const nota = soUm ? "Este computador tem 2 monitores, mas o VNC dele está mandando só o principal. No UltraVNC desse computador, ative o segundo monitor (veja o README: Segundo monitor)."
@@ -1125,7 +1179,7 @@ function renderHud(){
   $("#agentLamp").className = `lamp ${seen.length ? (ativo ? "online" : "offline") : "stale"}`;
   $("#agentTxt").textContent = !seen.length ? "Aguardando o agente" : ativo ? "Agente conectado" : "Agente sem sinal";
   $("#agent").title = ativo ? "O PC da empresa está respondendo" : "Confira se o agente está rodando no PC da empresa";
-  const comTv = devices.filter(d => d.enabled && (d.kind === "tv" || d.tv_address));
+  const comTv = devices.filter(d => d.enabled && (d.kind === "tv" || d.tv_address || d.tv2_address));
   $("#btnOpenAll").hidden = !devices.some(d => d.kind === "tv" && d.enabled && d.monitor_url);
   $("#btnTvOnAll").hidden = $("#btnTvOffAll").hidden = !(isAdmin() && comTv.length);
   $("#btnHorario").hidden = !isAdmin();
@@ -1134,7 +1188,111 @@ function renderHud(){
   $("#emptyTxt").textContent = isAdmin() ? "Cadastre os computadores e as Smart TVs que a central deve acompanhar." : "Peça ao administrador para cadastrar os painéis.";
   $("#btnNewEmpty").hidden = !isAdmin();
 }
-function renderAll(){ renderHud(); if (view === "wall") renderWall(); renderList(); renderPanel(); updateCtrl(); }
+function renderAll(){ renderHud(); renderAlertas(); if (view === "wall") renderWall(); renderList(); renderPanel(); updateCtrl(); }
+
+/* ---------- tempo no ar (disponibilidade) ---------- */
+// Calculado a partir do histórico: o tempo entre "desligou" e "ligou" conta como fora do ar.
+const KE_PC = ["pc_on", "pc_off"], KE_TV = ["tv_on", "tv_off", "tv_standby"];
+const noAr = {}, noAr7 = { t: 0, porId: {} };
+const pct = x => x >= 0.99995 ? "100%" : (Math.floor(x * 1000) / 10).toLocaleString("pt-BR") + "%";
+// "primeiro" = primeiro registro do painel no histórico: antes dele não há como saber, então não conta.
+function foraDoAr(evs, ehTv, inicio, fim, primeiro){
+  if (primeiro) inicio = Math.max(inicio, primeiro);
+  const desl = k => ehTv ? k !== "tv_on" : k === "pc_off";
+  const lista = evs.filter(e => { const t = +new Date(e.at); return t >= inicio && t <= fim; });
+  let caiu = lista.length ? !desl(lista[0].kind) : false;  // se o primeiro registro é "ligou", estava fora antes
+  let t = inicio, fora = 0, quedas = 0;
+  for (const e of lista) {
+    const te = +new Date(e.at);
+    if (caiu) fora += te - t;
+    if (desl(e.kind) && !caiu) quedas++;
+    caiu = desl(e.kind); t = te;
+  }
+  if (caiu) fora += fim - t;
+  return { frac: fim > inicio ? 1 - fora / (fim - inicio) : 1, quedas, fora };
+}
+async function calcularNoAr(d){
+  noAr[d.id] = { ...(noAr[d.id] || {}), t: Date.now() };
+  const ehTv = d.kind === "tv", agora = Date.now(), criado = d.created_at ? +new Date(d.created_at) : 0;
+  const ini30 = Math.max(agora - 30 * 864e5, criado);
+  const [{ data, error }, { data: pri }] = await Promise.all([
+    sb.from("device_events").select("at,kind").eq("device_id", d.id).in("kind", ehTv ? KE_TV : KE_PC)
+      .gte("at", new Date(ini30).toISOString()).order("at", { ascending: true }).limit(3000),
+    sb.from("device_events").select("at").eq("device_id", d.id).order("at", { ascending: true }).limit(1)]);
+  if (error) { noAr[d.id] = { t: Date.now(), txt: "Disponível depois de rodar o atualizacao_01-12.sql" }; return renderPanel(); }
+  const primeiro = pri && pri[0] ? +new Date(pri[0].at) : agora;
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const h = foraDoAr(data, ehTv, Math.max(+hoje, criado), agora, primeiro), s7 = foraDoAr(data, ehTv, Math.max(agora - 7 * 864e5, criado), agora, primeiro), s30 = foraDoAr(data, ehTv, ini30, agora, primeiro);
+  const quedas = s7.quedas ? ` · ${s7.quedas} ${s7.quedas === 1 ? "queda" : "quedas"} em 7 dias` : "";
+  const curto = agora - primeiro < 7 * 864e5 ? ` (contando desde ${new Date(primeiro).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })})` : "";
+  noAr[d.id] = { t: Date.now(), txt: `Hoje ${pct(h.frac)} · 7 dias ${pct(s7.frac)} · 30 dias ${pct(s30.frac)}${quedas}${curto}` };
+  if (selId === d.id) renderPanel();
+}
+async function calcularNoAr7(){
+  if (Date.now() - noAr7.t < 60000) return;
+  noAr7.t = Date.now();
+  const agora = Date.now(), ini = agora - 7 * 864e5;
+  const { data, error } = await sb.from("device_events").select("device_id,at,kind")
+    .gte("at", new Date(ini).toISOString()).order("at", { ascending: true }).limit(20000);
+  if (error) return;
+  devices.forEach(d => {
+    const doPainel = data.filter(e => e.device_id === d.id), ehTv = d.kind === "tv";
+    const evs = doPainel.filter(e => (ehTv ? KE_TV : KE_PC).includes(e.kind));
+    noAr7.porId[d.id] = foraDoAr(evs, ehTv, Math.max(ini, d.created_at ? +new Date(d.created_at) : 0), agora, doPainel.length ? +new Date(doPainel[0].at) : agora);
+  });
+  renderList();
+}
+
+/* ---------- alertas ---------- */
+// Painel com problema (sem conexão, TV desligada, tela fora do normal) sai do mural e vai para o topo, piscando.
+// "Ciente" para de piscar, mas o painel fica no topo até o problema acabar.
+const problema = d => d.enabled && ["offline", "warn"].includes(stateOf(d)[0]);
+let ciente = {}; try { ciente = JSON.parse(localStorage.getItem("uptime_ciente") || "{}"); } catch (e) {}
+const desde = {};  // id -> { chave, at }
+const KINDS_PROB = ["pc_off", "tv_off", "tv_standby", "screen_odd"];
+async function buscarDesde(d, chave){
+  desde[d.id] = { chave, at: null };
+  const { data } = await sb.from("device_events").select("at,kind").eq("device_id", d.id).in("kind", KINDS_PROB).order("at", { ascending: false }).limit(1);
+  if (desde[d.id] && desde[d.id].chave === chave && data && data[0]) { desde[d.id].at = data[0].at; renderAlertas(); }
+}
+function renderAlertas(){
+  const lista = devices.filter(problema);
+  const room = $("#room3d"), tinha = room.classList.contains("alerting");
+  $("#alertas").hidden = !lista.length; room.classList.toggle("alerting", !!lista.length);
+  // limpa "ciente" de problemas que já acabaram
+  Object.keys(ciente).forEach(id => { const d = devices.find(x => x.id === id); if (!d || !problema(d) || ciente[id] !== stateOf(d)[1]) delete ciente[id]; });
+  try { localStorage.setItem("uptime_ciente", JSON.stringify(ciente)); } catch (e) {}
+  const novos = lista.filter(d => ciente[d.id] !== stateOf(d)[1]).length;
+  $("#cntBad").hidden = !lista.length;
+  $("#cntBad").innerHTML = `${lista.length}<span class="longo"> com problema</span>`;
+  $("#cntBad").setAttribute("aria-label", `${lista.length} painéis com problema`);
+  $("#cntBad").style.animationPlayState = novos ? "running" : "paused";
+  document.title = (lista.length ? `(${lista.length}) ` : "") + "Uptime – Central de controle";
+  $("#alSub").textContent = novos ? "Toque em Ciente para parar de piscar. O painel volta para o mural quando o problema acabar."
+    : "Todos marcados como ciente. Eles voltam para o mural quando o problema acabar.";
+  const html = lista.map(d => {
+    const label = stateOf(d)[1], c = urlCache[d.id], chave = `${d.id}:${label}`;
+    if (!desde[d.id] || desde[d.id].chave !== chave) buscarDesde(d, chave);
+    const at = desde[d.id] && desde[d.id].at;
+    const ok = ciente[d.id] === label;
+    return `<div class="alerta${ok ? " ciente" : ""}${d.id === selId ? " sel" : ""}" role="button" tabindex="0" data-al="${d.id}" aria-label="${esc(d.name)}: ${esc(label)}">
+      <div class="al-thumb" style="${c && c.thumb ? esc(`background-image:url("${c.thumb}")`) : ""}"></div>
+      <div class="al-txt"><b>${esc(d.name)}</b><span class="al-prob">${esc(label)}</span><span class="al-desde">${at ? "Desde " + quando(at).replace("Hoje ", "hoje às ").replace("Ontem ", "ontem às ") : ""}</span></div>
+      <div class="al-acts">${ok ? "" : `<span role="button" tabindex="0" data-ciente="${d.id}">Ciente</span>`}<span role="button" tabindex="0" data-al-ver="${d.id}">Ver</span></div>
+    </div>`;
+  }).join("");
+  if ($("#alRow")._html !== html) { $("#alRow").innerHTML = html; $("#alRow")._html = html; }  // não reinicia o piscar à toa
+  if (tinha !== !!lista.length && view === "wall") requestAnimationFrame(() => renderWall());
+}
+$("#alRow").addEventListener("click", e => {
+  const ci = e.target.closest("[data-ciente]");
+  if (ci) { const d = devices.find(x => x.id === ci.dataset.ciente); if (d) { ciente[d.id] = stateOf(d)[1]; logEvent(`${d.name}: marcado como ciente`); renderAlertas(); } return; }
+  const card = e.target.closest("[data-al]"); if (!card) return;
+  select(card.dataset.al, false); renderAlertas();
+  if (innerWidth <= 900) $("#panel").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+});
+$("#alRow").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.target.click(); } });
+$("#cntBad").onclick = () => { if (view !== "wall") setView("wall"); const f = $("#alRow [data-al]"); if (f) { f.focus(); select(f.dataset.al, false); renderAlertas(); } };
 
 /* ---------- dados ---------- */
 let applyT = null;
@@ -1545,12 +1703,17 @@ function syncKind(){
   $$(".tvonly").forEach(e => e.hidden = !tv);
   $$(".pconly").forEach(e => e.hidden = tv);
   page.classList.toggle("flat", tv);
-  page.hidden = !tv && editingKind === "vnc" && !$("#fVncStop").checked;  // com o VNC, a prévia pela página não é usada
+  // Com VNC: a página serve só para a correção automática reabrir; o login da plataforma não é usado
+  const comVnc = !tv && (editingKind === "vnc" && !$("#fVncStop").checked || !!$("#fVncPw").value);
+  page.querySelector("summary").textContent = comVnc ? "Página que este computador mostra (para reabrir sozinho)" : "Sem VNC? Mostrar a prévia pela página do painel";
+  $("#fLoginBox").hidden = comVnc;
+  $("#fFixWrap").hidden = tv || !comVnc;
   if (tv) page.open = true;
   $("#fUrlLbl").textContent = tv ? "Página que a TV deve abrir" : "Endereço da página do painel";
 }
 $$('input[name="kind"]').forEach(r => r.addEventListener("change", syncKind));
 $("#fVncStop").addEventListener("change", syncKind);
+$("#fVncPw").addEventListener("input", () => { if ($("#fVncPw").value.length <= 1) syncKind(); });
 function openDevice(d, foco){
   editingId = d ? d.id : null; editingKind = d ? d.kind : null;
   $("#devTitle").textContent = d ? `Editar ${d.name}` : "Novo painel";
@@ -1561,6 +1724,8 @@ function openDevice(d, foco){
   $("#fMon").value = d ? d.monitor_name || "" : ""; $("#fUrl").value = d ? d.monitor_url || "" : "";
   $("#fAuto").checked = !!(d && d.auto_open); $("#devErr").textContent = "";
   $("#fTvIp").value = d && d.tv_address || ""; $("#fTvBrand").value = d && d.tv_address ? (d.tv_brand || "") : "samsung";
+  $("#fTv2Ip").value = d && d.tv2_address || ""; $("#fTv2Brand").value = d && d.tv2_address ? (d.tv2_brand || "") : "samsung";
+  $("#fFix").checked = !!(d && d.auto_fix);
   $("#fMonitors").value = String(d && d.monitors || 1);
   $("#fVncPw").value = ""; $("#fVncStop").checked = false; $("#fLogUser").value = ""; $("#fLogPw").value = ""; $("#fLogDel").checked = false;
   const vnc = d && d.kind === "vnc", guardada = vnc && d.has_vnc;
@@ -1584,20 +1749,24 @@ $("#devForm").addEventListener("submit", async e => {
   const monitor_url = $("#fUrl").value.trim();
   if (!name) return err("Dê um nome ao painel.");
   if (tv && !$("#fBrand").value) return err("Escolha a marca da TV.");
-  if (monitor_url && kind !== "vnc" && !urlOk(monitor_url)) return err("O endereço da página precisa começar com http:// ou https://");
+  if (monitor_url && !urlOk(monitor_url)) return err("O endereço da página precisa começar com http:// ou https://");
   if (kind !== "vnc" && !$("#fLogUser").value.trim() !== !$("#fLogPw").value) return err("Para o login só deste painel, preencha o usuário e a senha.");
   const row = { name, kind, address: $("#fAddr").value.trim(), port: $("#fPort").value ? +$("#fPort").value : null,
     monitor_name: $("#fMon").value.trim(), brand: tv ? $("#fBrand").value : null, monitor_url, auto_open: tv && $("#fAuto").checked };
-  if ($("#fTvIp").value.trim() && !/^\d{1,3}(\.\d{1,3}){3}$/.test($("#fTvIp").value.trim())) return err("O IP da TV deve ter o formato 192.168.1.80.");
-  Object.assign(row, tv ? { tv_address: null, monitors: 1 } : {
+  for (const sel of ["#fTvIp", "#fTv2Ip"]) if ($(sel).value.trim() && !/^\d{1,3}(\.\d{1,3}){3}$/.test($(sel).value.trim())) return err("O IP da TV deve ter o formato 192.168.1.80.");
+  if ($("#fTv2Ip").value.trim() && !$("#fTvIp").value.trim()) return err("Preencha primeiro o IP da 1ª TV.");
+  Object.assign(row, tv ? { tv_address: null, tv2_address: null, monitors: 1, auto_fix: false } : {
     tv_address: $("#fTvIp").value.trim() || null, tv_brand: $("#fTvIp").value.trim() ? $("#fTvBrand").value : null,
-    monitors: kind === "vnc" ? +$("#fMonitors").value : 1 });
+    monitors: kind === "vnc" ? +$("#fMonitors").value : 1,
+    tv2_address: $("#fTv2Ip").value.trim() || null, tv2_brand: $("#fTv2Ip").value.trim() ? $("#fTv2Brand").value : null,
+    auto_fix: kind === "vnc" && $("#fFix").checked });
   const antes = editingId && devices.find(x => x.id === editingId);
   if (!antes || (antes.tv_address || null) !== (row.tv_address || null)) Object.assign(row, { tv_status: null, tv_mac: null });
+  if (!tv && (!antes || (antes.tv2_address || null) !== (row.tv2_address || null))) Object.assign(row, { tv2_status: null, tv2_mac: null });
   const { data, error } = editingId
     ? await sb.from("devices").update(row).eq("id", editingId).select("id").single()
     : await sb.from("devices").insert(row).select("id").single();
-  if (error) return err(/tv_address|monitors|tv_status|schema cache/.test(error.message)
+  if (error) return err(/tv_address|tv2_|auto_fix|monitors|tv_status|schema cache/.test(error.message)
     ? "Falta atualizar o banco: rode o supabase/atualizacao_01-12.sql no Supabase e salve de novo."
     : "Não foi possível salvar: " + error.message);
   const devId = editingId || (data && data.id);
@@ -1657,7 +1826,7 @@ function setView(v){
 $$("[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
 $("#btnTvs").onclick = e => { e.stopPropagation(); const m = $("#menuTvs"); m.hidden = !m.hidden; $("#menuMe").hidden = true; $("#btnTvs").setAttribute("aria-expanded", String(!m.hidden)); };
 async function todasAsTvs(acao){
-  const alvo = devices.filter(d => d.enabled && (d.kind === "tv" || d.tv_address));
+  const alvo = devices.filter(d => d.enabled && (d.kind === "tv" || d.tv_address || d.tv2_address));
   $("#menuTvs").hidden = true;
   const verbo = acao === "tv_on" ? "Ligar" : "Desligar";
   if (!alvo.length || !confirm(`${verbo} ${alvo.length} TV(s)?`)) return;
