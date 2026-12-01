@@ -106,7 +106,10 @@ def _chave(senha: str, sal: bytes) -> bytes:
 
 # ---------------- Ler / gravar ----------------
 def _vazio():
-    return {"plataformas": {}, "equipamentos": {}}
+    # plataformas: "*" = login padrão (todos os painéis); "host" = login de um endereço específico
+    # paineis: login da plataforma para um painel específico (pelo nome cadastrado na central)
+    # *_id: senhas cadastradas pela central, guardadas pelo id do equipamento (não dependem do nome)
+    return {"plataformas": {}, "paineis": {}, "equipamentos": {}, "equipamentos_id": {}, "paineis_id": {}}
 
 
 _cache = {"mtime": None, "dados": None}
@@ -163,15 +166,33 @@ def _modo_atual():
 
 
 # ---------------- Consultas usadas pelo agente ----------------
-def senha_vnc(nome_equipamento):
-    return ler()["equipamentos"].get(nome_equipamento, {}).get("vnc_password")
+def _por_nome(grupo, nome):
+    """Procura pelo nome ignorando maiúsculas e espaços nas pontas ("TV Produção" = "tv produção ")."""
+    alvo = (nome or "").strip().casefold()
+    for k, v in grupo.items():
+        if k.strip().casefold() == alvo:
+            return v
+    return None
 
 
-def login_plataforma(url):
-    """Login da plataforma para esta URL: primeiro pelo endereço (host), senão o padrão '*'."""
-    plats = ler()["plataformas"]
+def senha_vnc(nome_equipamento, equipamento_id=None):
+    d = ler()
+    if equipamento_id and equipamento_id in d["equipamentos_id"]:
+        return d["equipamentos_id"][equipamento_id].get("vnc_password")
+    return (_por_nome(d["equipamentos"], nome_equipamento) or {}).get("vnc_password")
+
+
+def login_plataforma(url, painel=None, painel_id=None):
+    """Login da plataforma: 1º o do painel (pela central ou pelo nome), 2º o do endereço, 3º o padrão de todos."""
+    d = ler()
+    if painel_id and painel_id in d["paineis_id"]:
+        return d["paineis_id"][painel_id]
+    if painel:
+        lg = _por_nome(d["paineis"], painel)
+        if lg:
+            return lg
     host = (urlparse(url).hostname or "").lower()
-    return plats.get(host) or plats.get("*")
+    return d["plataformas"].get(host) or d["plataformas"].get("*")
 
 
 def importar_legado(apagar=True):
@@ -203,38 +224,57 @@ def _menu():
         print("\nATENÇÃO: existe um credenciais.json com senhas em texto aberto. Use a opção 5.")
     while True:
         print("\n1) Ver o que está guardado (sem mostrar senhas)\n"
-              "2) Guardar ou alterar o login da plataforma de monitoramento\n"
-              "3) Guardar ou alterar a senha VNC de um equipamento\n"
+              "2) Login padrão da plataforma de monitoramento (vale para todos os painéis)\n"
+              "3) Senha VNC de um computador\n"
               "4) Remover um item\n"
               "5) Importar credenciais.json e apagar o arquivo aberto\n"
+              "6) Login de um painel específico (outro usuário para uma TV)\n"
               "0) Sair")
         op = input("Opção: ").strip()
         try:
             if op == "1":
                 d = ler()
-                print("\nPlataformas:")
+                print("\nLogin da plataforma:")
                 for k, v in d["plataformas"].items():
-                    print(f"  - {'(padrão, todas)' if k == '*' else k}: usuário {v.get('usuario', '')}, senha ******")
-                if not d["plataformas"]:
-                    print("  (nenhuma)")
+                    print(f"  - {'(padrão, todos os painéis)' if k == '*' else 'endereço ' + k}: usuário {v.get('usuario', '')}, senha ******")
+                for k, v in d["paineis"].items():
+                    print(f"  - painel '{k}': usuário {v.get('usuario', '')}, senha ******")
+                for v in d["paineis_id"].values():
+                    print(f"  - painel '{v.get('nome', '?')}' (pela central): usuário {v.get('usuario', '')}, senha ******")
+                if not d["plataformas"] and not d["paineis"]:
+                    print("  (nenhum)")
                 print("Equipamentos com senha VNC:")
                 for k in d["equipamentos"]:
                     print(f"  - {k}")
-                if not d["equipamentos"]:
+                for v in d["equipamentos_id"].values():
+                    print(f"  - {v.get('nome', '?')} (pela central)")
+                if not d["equipamentos"] and not d["equipamentos_id"]:
                     print("  (nenhum)")
             elif op == "2":
                 d = ler()
-                print("Endereço da plataforma (ex.: monitor.empresa.com.br). Deixe vazio para valer para todas.")
-                host = input("Endereço: ").strip().lower()
-                host = (urlparse(host if "://" in host else "http://" + host).hostname or "") if host else "*"
+                print("Este login vale para todos os painéis que não tiverem um login próprio (opção 6).")
                 usuario = input("Usuário/e-mail da plataforma: ").strip()
                 senha = getpass.getpass("Senha da plataforma (não aparece ao digitar): ")
                 if not usuario or not senha:
                     print("Nada gravado: usuário e senha são obrigatórios.")
                     continue
-                d["plataformas"][host] = {"usuario": usuario, "senha": senha}
+                d["plataformas"]["*"] = {"usuario": usuario, "senha": senha}
                 gravar(d)
-                print("Login da plataforma guardado.")
+                print("Login padrão da plataforma guardado.")
+            elif op == "6":
+                d = ler()
+                print("Use exatamente o mesmo nome do painel cadastrado na central (ex.: TV Produção).")
+                nome = input("Nome do painel: ").strip()
+                usuario = input("Usuário/e-mail da plataforma para este painel: ").strip()
+                senha = getpass.getpass("Senha (não aparece ao digitar): ")
+                if not nome or not usuario or not senha:
+                    print("Nada gravado: nome, usuário e senha são obrigatórios.")
+                    continue
+                for k in [k for k in d["paineis"] if k.strip().casefold() == nome.casefold()]:
+                    del d["paineis"][k]
+                d["paineis"][nome] = {"usuario": usuario, "senha": senha}
+                gravar(d)
+                print(f"Login do painel '{nome}' guardado.")
             elif op == "3":
                 d = ler()
                 print("Use exatamente o mesmo nome do equipamento cadastrado na central.")
@@ -248,9 +288,17 @@ def _menu():
                 print(f"Senha VNC de '{nome}' guardada.")
             elif op == "4":
                 d = ler()
-                itens = [("plataformas", k) for k in d["plataformas"]] + [("equipamentos", k) for k in d["equipamentos"]]
+                itens = ([("plataformas", k) for k in d["plataformas"]] + [("paineis", k) for k in d["paineis"]]
+                         + [("paineis_id", k) for k in d["paineis_id"]]
+                         + [("equipamentos", k) for k in d["equipamentos"]] + [("equipamentos_id", k) for k in d["equipamentos_id"]])
+                rotulo = {"plataformas": "Login da plataforma", "paineis": "Login do painel", "paineis_id": "Login do painel",
+                          "equipamentos": "VNC", "equipamentos_id": "VNC"}
+                def nome_item(g, k):
+                    if g.endswith("_id"):
+                        return f"{d[g][k].get('nome', '?')} (pela central)"
+                    return "(padrão, todos os painéis)" if k == "*" else k
                 for i, (g, k) in enumerate(itens, 1):
-                    print(f"  {i}) {'Plataforma' if g == 'plataformas' else 'VNC'}: {'(padrão)' if k == '*' else k}")
+                    print(f"  {i}) {rotulo[g]}: {nome_item(g, k)}")
                 if not itens:
                     print("  Cofre vazio.")
                     continue

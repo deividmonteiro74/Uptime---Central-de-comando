@@ -14,7 +14,16 @@ import os, subprocess, sys, time
 import cofre
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SESSAO = os.path.join(HERE, "sessao_plataforma.json")
+import hashlib
+from urllib.parse import urlparse
+
+
+def _arquivo_sessao(login, url):
+    """Uma sessão salva por usuário da plataforma, para um login não derrubar o outro."""
+    if not login:
+        return os.path.join(HERE, "sessao_plataforma.json")
+    chave = f"{login['usuario'].strip().lower()}@{(urlparse(url).hostname or '').lower()}"
+    return os.path.join(HERE, f"sessao_plataforma_{hashlib.md5(chave.encode()).hexdigest()[:10]}.json")
 
 SEL_USUARIO = os.environ.get("PLATAFORMA_SEL_USUARIO") or (
     "input[type=email], input[name*=user i], input[name*=login i], input[name*=mail i], "
@@ -101,7 +110,7 @@ class Plataforma:
         if extra:
             page.wait_for_timeout(int(extra * 1000))
 
-    def _logar(self, page, url_destino):
+    def _logar(self, page, url_destino, login=None):
         fr = self._quadro_de_login(page)
         if not fr and LOGIN_URL:
             page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=45000)
@@ -109,7 +118,7 @@ class Plataforma:
             fr = self._quadro_de_login(page)
         if not fr:
             return False  # não pediu login
-        login = cofre.login_plataforma(url_destino) or cofre.login_plataforma(page.url)
+        login = login or cofre.login_plataforma(url_destino) or cofre.login_plataforma(page.url)
         if not login:
             raise RuntimeError("A plataforma pediu login, mas o cofre não tem usuário e senha dela. "
                                "Abra GERENCIAR_SENHAS.bat › opção 2.")
@@ -139,26 +148,28 @@ class Plataforma:
         return True
 
     # ---------- prévia ----------
-    def capturar(self, url, destino_png):
+    def capturar(self, url, destino_png, painel=None, painel_id=None):
         """Abre a URL (logando se preciso) e salva um print em destino_png. Devolve uma mensagem curta."""
         if not url or not url.lower().startswith(("http://", "https://")):
             raise RuntimeError("Endereço do monitoramento inválido. Use o endereço completo, com http:// ou https://.")
+        login = cofre.login_plataforma(url, painel, painel_id)
+        sessao = _arquivo_sessao(login, url)
         br = self._abrir_navegador()
         ctx = br.new_context(viewport={"width": LARGURA, "height": ALTURA}, ignore_https_errors=True,
-                             storage_state=SESSAO if os.path.exists(SESSAO) else None, locale="pt-BR")
+                             storage_state=sessao if os.path.exists(sessao) else None, locale="pt-BR")
         try:
             page = ctx.new_page()
             page.goto(url, wait_until="domcontentloaded", timeout=45000)
             self._assentar(page)
-            logou = self._logar(page, url)
+            logou = self._logar(page, url, login)
             if logou:
-                ctx.storage_state(path=SESSAO)
+                ctx.storage_state(path=sessao)
                 if page.url.rstrip("/") != url.rstrip("/"):
                     page.goto(url, wait_until="domcontentloaded", timeout=45000)
                     self._assentar(page)
             page.wait_for_timeout(int(ESPERA * 1000))
             page.screenshot(path=destino_png, full_page=False)
-            ctx.storage_state(path=SESSAO)
+            ctx.storage_state(path=sessao)
             return "ok (login feito)" if logou else "ok"
         finally:
             ctx.close()
