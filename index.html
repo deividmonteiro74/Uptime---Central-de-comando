@@ -9,6 +9,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<!-- config.js fica no GitHub ao lado deste arquivo e guarda o endereço e a chave do Supabase.
+     Assim, nas atualizações, basta trocar o index.html sem colar a chave de novo. -->
+<script src="config.js"></script>
 <style>
 /* =====================================================================
    Uptime · sistema visual v5 (ver DESIGN-SYSTEM.md)
@@ -144,7 +147,8 @@ button,input,select{font:inherit;color:inherit}
 .menu p{margin:6px 10px 8px;color:var(--mute);font-size:12.5px;line-height:1.4;word-break:break-all}
 .menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:9px 10px;border-radius:6px;cursor:pointer}
 .menu button:hover{background:var(--raised)}
-#menuTvs{min-width:300px}
+#menuTvs{min-width:300px;max-width:340px}
+#menuTvs p{word-break:normal}
 
 /* ---------- sala 3D ---------- */
 .room3d{grid-area:1/1/3/2;position:relative;overflow:hidden}
@@ -429,6 +433,7 @@ details.fgroup.flat{padding-top:14px}
     <nav class="tools">
       <button class="btn quiet" id="btnTvs" hidden aria-haspopup="true" aria-expanded="false">TVs</button>
       <div class="menu" id="menuTvs" hidden>
+        <p id="tvsVazio" hidden>Nenhuma TV cadastrada ainda. Clique num computador, depois em Editar, e preencha o IP da TV ligada nele. Smart TVs sem computador: Novo painel › Smart TV.</p>
         <button id="btnTvOnAll" hidden>Ligar todas as TVs</button>
         <button id="btnTvOffAll" hidden>Desligar todas as TVs</button>
         <button id="btnOpenAll" hidden>Abrir a página em todas as Smart TVs</button>
@@ -650,14 +655,15 @@ details.fgroup.flat{padding-top:14px}
 <div id="toast" role="status"></div>
 
 <script>
-// Cole aqui os dados do seu projeto (Project Settings › API Keys).
+// Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
 const VERSAO = "6.1 (01/12)";
-const SUPABASE_URL = "https://bafcsrbxzaqtmaztshet.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_No979DjOhHJXNfkLZm7VSQ_gc8Ji1xI";
+const CFG = window.UPTIME_CONFIG || {};
+const SUPABASE_URL = CFG.url || "https://bafcsrbxzaqtmaztshet.supabase.co";
+const SUPABASE_ANON_KEY = CFG.key || "sb_publishable_No979DjOhHJXNfkLZm7VSQ_gc8Ji1xI";
 
-const configured = /^https:\/\//.test(SUPABASE_URL);
+const configured = /^https:\/\//.test(SUPABASE_URL) && !/^COLE_AQUI/.test(SUPABASE_ANON_KEY);
 const sb = supabase.createClient(configured ? SUPABASE_URL : "https://exemplo.supabase.co", SUPABASE_ANON_KEY);
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -849,7 +855,7 @@ function startReadout(){
   const ua = navigator.userAgent, mob = /Mobi|Android|iPhone/i.test(ua);
   const nav = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "Navegador";
   $("#rdDev").textContent = `${mob ? "Celular" : "Computador"}, ${nav}`;
-  if (!configured) { $("#rdSrv").textContent = "Não configurado (falta a URL no index.html)"; $("#rdSrvLamp").className = "lamp offline"; return; }
+  if (!configured) { $("#rdSrv").textContent = "Não configurado (falta o config.js com a chave)"; $("#rdSrvLamp").className = "lamp offline"; return; }
   const t0 = performance.now();
   fetch(`${SUPABASE_URL}/auth/v1/health`, { headers: { apikey: SUPABASE_ANON_KEY } })
     .then(r => { const ms = Math.round(performance.now() - t0);
@@ -1116,8 +1122,9 @@ function renderHud(){
   const comTv = devices.filter(d => d.enabled && (d.kind === "tv" || d.tv_address));
   $("#btnOpenAll").hidden = !devices.some(d => d.kind === "tv" && d.enabled && d.monitor_url);
   $("#btnTvOnAll").hidden = $("#btnTvOffAll").hidden = !(isAdmin() && comTv.length);
-  $("#btnHorario").hidden = $("#btnTvOnAll").hidden;
-  $("#btnTvs").hidden = $("#btnOpenAll").hidden && $("#btnTvOnAll").hidden;
+  $("#btnHorario").hidden = !isAdmin();
+  $("#tvsVazio").hidden = !(isAdmin() && !comTv.length);
+  $("#btnTvs").hidden = !isAdmin() && $("#btnOpenAll").hidden;
   $("#emptyTxt").textContent = isAdmin() ? "Cadastre os computadores e as Smart TVs que a central deve acompanhar." : "Peça ao administrador para cadastrar os painéis.";
   $("#btnNewEmpty").hidden = !isAdmin();
 }
@@ -1463,7 +1470,7 @@ const LIVE_IDLE = 10 * 60 * 1000;
 let lastInteract = Date.now();
 function liveCandidate(){
   const id = ctrlId || selId, d = devices.find(x => x.id === id);
-  return d && d.kind === "vnc" && d.enabled && d.has_vnc !== false && stateOf(d)[0] !== "offline" ? d : null;
+  return d && d.kind === "vnc" && d.enabled && d.has_vnc !== false && !["offline", "stale", "disabled"].includes(stateOf(d)[0]) ? d : null;
 }
 const livePaused = () => Date.now() - lastInteract > LIVE_IDLE;
 function liveTarget(){ return document.hidden || $("#app").hidden || livePaused() ? null : liveCandidate(); }
@@ -1644,7 +1651,7 @@ $("#loginForm").addEventListener("submit", async e => {
   e.preventDefault(); $("#loginErr").textContent = "";
   const email = $("#email").value.trim(), password = $("#pass").value;
   if (!email || !password) return $("#loginErr").textContent = "Preencha o e-mail e a senha.";
-  if (!configured) return $("#loginErr").textContent = "A central ainda não foi ligada ao Supabase. Preencha a URL e a anon key no index.html.";
+  if (!configured) return $("#loginErr").textContent = "A central ainda não foi ligada ao Supabase: falta o arquivo config.js com a publishable key no GitHub, ao lado do index.html.";
   $("#btnIn").disabled = true; $("#btnIn").textContent = "Conectando…";
   const { data, error } = await sb.auth.signInWithPassword({ email, password });
   $("#btnIn").disabled = false; $("#btnIn").textContent = "Entrar";
