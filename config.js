@@ -3,5 +3,5 @@
 // NUNCA coloque aqui a Secret key (sb_secret_...): essa fica só no .env do agente.
 window.UPTIME_CONFIG = {
   url: "https://bafcsrbxzaqtmaztshet.supabase.co",
-  key: "COLE_AQUI_A_PUBLISHABLE_KEY"
+  key: "sb_publishable_No979DjOhHJXNfkLZm7VSQ_gc8Ji1xI"
 };
