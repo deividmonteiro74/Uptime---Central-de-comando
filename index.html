@@ -452,7 +452,7 @@ details.fgroup.flat{padding-top:14px}
     <dt>Conexão</dt><dd><i class="lamp" id="rdTlsLamp"></i><span id="rdTls"></span></dd>
     <dt>Seu aparelho</dt><dd><span id="rdDev"></span></dd>
   </dl>
-  <div class="credit">Criado por Deivid M. Monteiro · versão 7.0</div>
+  <div class="credit">Criado por Deivid M. Monteiro · versão 7.1</div>
 </div>
 
 <!-- ============================ CENTRAL ============================ -->
@@ -703,7 +703,7 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "7.0 (01/12)";
+const VERSAO = "7.1 (01/12)";
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
 const SUPABASE_ANON_KEY = CFG.key || "COLE_AQUI_A_PUBLISHABLE_KEY";
@@ -1458,35 +1458,60 @@ document.addEventListener("click", e => {
   monSel[id] = b.dataset.mon; renderPanel(); drawCtrl(); updateCtrl();
 });
 // A tela do Controlar: chega pelo tempo real (Realtime) ou, se ele não estiver ligado, pelo Storage.
-const ctrlSrc = new Image(); let ctrlSrcUrl = null, rtAt = 0, rtChan = null;
-ctrlSrc.onload = () => { if (ctrlId) medirAspecto(ctrlId, ctrlSrc); drawCtrl(); };
+// Fica guardada num quadro escondido (ctrlBuf) no tamanho real da tela; os pedaços que mudam são pintados por cima.
+const ctrlBuf = document.createElement("canvas"); let ctrlSrcUrl = null, rtAt = 0, rtChan = null, filaImg = Promise.resolve();
+let cliqueAt = 0;  // hora do último clique, para mostrar quanto tempo a tela levou para responder
+function carregarImg(src){ return new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = falha; i.src = src; }); }
+function pintar(src, x, y, W, H){
+  // na ordem em que chegaram, para um pedaço nunca ser pintado antes da tela inteira anterior
+  filaImg = filaImg.then(async () => {
+    const img = await carregarImg(src);
+    const inteira = x === undefined;
+    const w = W || img.naturalWidth, h = H || img.naturalHeight;
+    if (inteira || ctrlBuf.width !== w || ctrlBuf.height !== h) {
+      if (!inteira && (ctrlBuf.width !== w || ctrlBuf.height !== h)) return;  // pedaço de uma tela que ainda não chegou
+      ctrlBuf.width = w; ctrlBuf.height = h;
+      ctrlBuf.getContext("2d").drawImage(img, 0, 0, w, h);
+    } else ctrlBuf.getContext("2d").drawImage(img, x, y);
+    if (ctrlId) medirAspecto(ctrlId, { naturalWidth: ctrlBuf.width, naturalHeight: ctrlBuf.height });
+    drawCtrl(); respondeu();
+  }).catch(() => {});
+}
+function respondeu(){
+  if (!cliqueAt) return;
+  const s = (Date.now() - cliqueAt) / 1000; cliqueAt = 0;
+  if (s < 15) ctrlStatus(`A tela respondeu em ${s.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} s`);
+}
 function drawCtrl(){
-  if (!ctrlId || !ctrlSrc.naturalWidth) return;
-  const cv = $("#ctrlImg"), m = monOf(ctrlId), W = ctrlSrc.naturalWidth, H = ctrlSrc.naturalHeight;
+  if (!ctrlId || !ctrlBuf.width) return;
+  const cv = $("#ctrlImg"), m = monOf(ctrlId), W = ctrlBuf.width, H = ctrlBuf.height;
   const sx = m === "2" ? Math.floor(W / 2) : 0, sw = m === "a" ? W : Math.floor(W / 2);
   if (cv.width !== sw || cv.height !== H) { cv.width = sw; cv.height = H; }
-  cv.getContext("2d").drawImage(ctrlSrc, sx, 0, sw, H, 0, 0, sw, H);
+  cv.getContext("2d").drawImage(ctrlBuf, sx, 0, sw, H, 0, 0, sw, H);
 }
-function setCtrlSrc(url){ if (url && url !== ctrlSrcUrl) { ctrlSrcUrl = url; ctrlSrc.src = url; } }
+function setCtrlSrc(url){ if (url && url !== ctrlSrcUrl) { ctrlSrcUrl = url; pintar(url); } }
 function renderRt(){
   const e = $("#ctrlRt"), on = Date.now() - rtAt < 10000;
   e.className = "rt " + (on ? "on" : "slow");
   e.textContent = on ? "Tempo real" : "Imagem a cada 3 s";
-  e.title = on ? "A tela chega direto do computador, várias vezes por segundo quando muda." : "O tempo real não está ligado; a tela atualiza a cada 3 segundos.";
+  e.title = on ? "A tela chega direto do computador, no momento em que muda." : "O tempo real não está ligado; a tela atualiza a cada 3 segundos.";
 }
 async function ligarTempoReal(id){
   desligarTempoReal();
   try { if (sb.realtime.setAuth) await sb.realtime.setAuth(); } catch (e) {}
+  const hora = () => { if (!ctrlBusy && !cliqueAt) ctrlStatus(`Tela de ${new Date().toLocaleTimeString("pt-BR")}`); };
   rtChan = sb.channel(`tela:${id}`, { config: { private: true } })
     .on("broadcast", { event: "frame" }, ({ payload }) => {
       if (ctrlId !== id || !payload || !payload.img) return;
-      rtAt = Date.now(); setCtrlSrc("data:image/jpeg;base64," + payload.img); renderRt();
-      if (!ctrlBusy) ctrlStatus(`Tela de ${new Date().toLocaleTimeString("pt-BR")}`);
+      rtAt = Date.now(); ctrlSrcUrl = "rt"; pintar("data:image/jpeg;base64," + payload.img, undefined, undefined, payload.w, payload.h); renderRt(); hora();
+    })
+    .on("broadcast", { event: "patch" }, ({ payload }) => {  // só o pedaço da tela que mudou
+      if (ctrlId !== id || !payload || !payload.img) return;
+      rtAt = Date.now(); pintar("data:image/jpeg;base64," + payload.img, payload.x, payload.y, payload.W, payload.H); renderRt(); hora();
     })
     .on("broadcast", { event: "same" }, () => {  // a tela não mudou: só atualiza o horário
       if (ctrlId !== id || !ctrlSrcUrl) return;
-      rtAt = Date.now(); renderRt();
-      if (!ctrlBusy) ctrlStatus(`Tela de ${new Date().toLocaleTimeString("pt-BR")}`);
+      rtAt = Date.now(); renderRt(); hora();
     }).subscribe();
 }
 function desligarTempoReal(){ if (rtChan) { sb.removeChannel(rtChan); rtChan = null; } rtAt = 0; }
@@ -1505,7 +1530,7 @@ function updateCtrl(){
 }
 function openCtrl(id){
   if (!isAdmin()) return;
-  ctrlId = id; selId = id; ctrlBusy = false; ctrlSrcUrl = null;
+  ctrlId = id; selId = id; ctrlBusy = false; ctrlSrcUrl = null; ctrlBuf.width = 0; cliqueAt = 0;
   const cv = $("#ctrlImg"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
   $("#dlgCtrl").showModal(); ligarTempoReal(id); updateCtrl(); fetchImages(); pingLive(true);
   if (!urlCache[id]) ctrlSend("screenshot");
@@ -1517,6 +1542,7 @@ async function ctrlSend(action, payload, desc){
   const nome = (devices.find(x => x.id === ctrlId) || {}).name || "";
   // Com o tempo real ligado, cada clique sai na hora e a tela nova chega sozinha: não espera a resposta.
   if (Date.now() - rtAt < 10000 && action !== "screenshot") {
+    cliqueAt = Date.now(); ctrlStatus("Enviado…");
     const { data, error } = await sb.from("commands").insert({ device_id: ctrlId, action, payload: payload || null }).select("id").single();
     if (error) { ctrlStatus("Não foi enviado: " + error.message); return; }
     setTimeout(() => $("#ctrlDot")?.remove(), 700);
