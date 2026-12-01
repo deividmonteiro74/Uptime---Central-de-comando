@@ -519,6 +519,13 @@ class Transmissao(threading.Thread):
             self.enviar(primeira=True)
             c.timeout = 1.0  # depois, espera até 1 s por uma mudança
             while not self.parar:
+                # Uma espera que passou do tempo pode deixar uma resposta atrasada na fila; ela é descartada,
+                # para nunca ler o arquivo enquanto a próxima tela ainda está sendo gravada.
+                while True:
+                    try:
+                        c.queue.get_nowait()
+                    except Exception:
+                        break
                 try:
                     c.captureScreen(self.arq, incremental=True)
                 except TimeoutError:
@@ -539,7 +546,15 @@ class Transmissao(threading.Thread):
     def enviar(self, primeira=False):
         """Manda a tela inteira de 10 em 10 s (ou quando muda muito); no resto, só o pedaço que mudou."""
         d = self.d
-        img = Image.open(self.arq).convert("RGB")
+        img = None
+        for _ in range(3):
+            try:
+                img = Image.open(self.arq).convert("RGB")
+                break
+            except OSError:  # arquivo ainda sendo gravado: tenta de novo num instante
+                time.sleep(0.05)
+        if img is None:
+            return  # pula esta tela; a próxima mudança manda de novo
         _tamanho[d["id"]] = img.size
         ant, ok = self.ultima, True
         caixa = None if (ant is None or ant.size != img.size) else ImageChops.difference(ant, img).getbbox()
@@ -592,7 +607,7 @@ def transmissao(d):
         log(f"[{d['name']}] transmissão contínua indisponível ({t.falhou}); usando uma imagem a cada {FAST_EVERY:g} s.")
         _transmissao_falhou[d["id"]] = time.time()
         _transmissoes.pop(d["id"], None)
-    if time.time() - _transmissao_falhou.get(d["id"], 0) < 300 or _rt["modo"] == "nao":
+    if time.time() - _transmissao_falhou.get(d["id"], 0) < 60 or _rt["modo"] == "nao":
         return False
     t = Transmissao(d)
     _transmissoes[d["id"]] = t
