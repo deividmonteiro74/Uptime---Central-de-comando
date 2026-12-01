@@ -313,17 +313,22 @@ def manter_acordado(devs):
             continue
         _dorminhocos[d["id"]] = time.time()
         try:
-            if d["id"] in _sessoes:
-                sessao_vnc(d).keyPress("shift")
-            else:
-                from vncdotool import api
-                c = api.connect(f"{d['address']}::{d.get('port') or 5900}", password=cofre.senha_vnc(d["name"], d["id"]), timeout=15)
-                try:
-                    c.keyPress("shift")
-                finally:
-                    c.disconnect()
+            with trava(d["id"]):
+                _acordar(d)
         except Exception:
             pass
+
+
+def _acordar(d):
+    if d["id"] in _sessoes:
+        sessao_vnc(d).keyPress("shift")
+        return
+    from vncdotool import api
+    c = api.connect(f"{d['address']}::{d.get('port') or 5900}", password=cofre.senha_vnc(d["name"], d["id"]), timeout=15)
+    try:
+        c.keyPress("shift")
+    finally:
+        c.disconnect()
 
 
 def capturar(c, d):
@@ -379,6 +384,22 @@ def preview_tv(d):
 
 # ---------------- modo ao vivo (conexão VNC aberta enquanto alguém olha) ----------------
 _sessoes = {}  # id -> [cliente, último uso]
+# Os comandos rodam numa linha de execução própria (para não esperar capturas e prévias demoradas).
+# Uma conexão VNC só pode ser usada por um de cada vez: cada painel tem a sua trava.
+_travas, _trava_geral = {}, threading.Lock()
+
+
+def trava(dev_id):
+    with _trava_geral:
+        return _travas.setdefault(dev_id, threading.RLock())
+
+
+def com_trava(f):
+    def envolta(d, *a, **k):
+        with trava(d["id"]):
+            return f(d, *a, **k)
+    envolta.__name__ = f.__name__
+    return envolta
 
 
 def sessao_vnc(d):
@@ -387,7 +408,7 @@ def sessao_vnc(d):
         s[1] = time.time()
         return s[0]
     from vncdotool import api
-    c = api.connect(f"{d['address']}::{d.get('port') or 5900}", password=cofre.senha_vnc(d["name"], d["id"]), timeout=20)
+    c = api.connect(f"{d['address']}::{d.get('port') or 5900}", password=cofre.senha_vnc(d["name"], d["id"]), timeout=10)
     _sessoes[d["id"]] = [c, time.time()]
     return c
 
@@ -404,6 +425,7 @@ def fechar_sessao(dev_id):
 _tamanho = {}  # id -> (largura, altura) da tela, para converter o clique sem capturar de novo
 
 
+@com_trava
 def captura_ao_vivo(d):
     try:
         capturar(sessao_vnc(d), d)
@@ -585,6 +607,7 @@ def parar_transmissoes(ids_rapidos):
             _transmissoes.pop(dev_id, None)
 
 
+@com_trava
 def captura_rapida(d):
     try:
         capturar(sessao_vnc(d), d)
@@ -665,15 +688,18 @@ def _tecla_texto(c, ch):
     c.keyPress(nome)
 
 
+@com_trava
 def controlar(d, acao, p):
     """Executa um clique, um texto ou uma tecla pelo VNC e devolve a tela nova."""
     if d["kind"] != "vnc":
         raise RuntimeError("O controle só funciona em computadores com VNC.")
     from vncdotool import api
+    if not cofre.senha_vnc(d["name"], d["id"]):  # sem senha o VNC fica 20 s esperando antes de recusar
+        raise RuntimeError("Este computador ainda não tem a senha do VNC no PC da empresa (Editar › Senha do VNC).")
     p = p or {}
     reaproveitada = d["id"] in _sessoes or d["id"] in _rapidos  # Controlar aberto: conexão fica aberta
     c = sessao_vnc(d) if reaproveitada else api.connect(
-        f"{d['address']}::{d.get('port') or 5900}", password=cofre.senha_vnc(d["name"], d["id"]), timeout=20)
+        f"{d['address']}::{d.get('port') or 5900}", password=cofre.senha_vnc(d["name"], d["id"]), timeout=10)
     try:
         if acao == "click":
             if reaproveitada and d["id"] in _tamanho:
@@ -772,6 +798,7 @@ def desligar_tv(d):
     return " ".join(partes)
 
 
+@com_trava
 def marcar_referencia(d):
     if d["kind"] != "vnc":
         raise RuntimeError("A tela de referência é só para computadores com VNC.")
@@ -847,6 +874,7 @@ def atualizar_agente():
 _cura = {}  # id -> {"desde": hora, "passo": 0..3}
 
 
+@com_trava
 def _teclas_vnc(d, acao):
     if d["id"] in _sessoes:
         acao(sessao_vnc(d))
@@ -1061,6 +1089,24 @@ def sincronizar_indicadores(devs_all):
 
 
 # ---------------- comandos da central ----------------
+_compart = {"devs_all": [], "recarregar": None}
+
+
+def laco_comandos():
+    """Procura comandos da central sem esperar o resto do agente: 4 vezes por segundo durante o controle."""
+    while True:
+        try:
+            if _compart["recarregar"]:
+                novo = run_commands(_compart["devs_all"], _compart["recarregar"])
+                if novo is not _compart["devs_all"]:  # apareceu painel novo: a lista foi relida
+                    _compart["devs_all"], _compart["recarregou"] = novo, True
+        except Exception as e:
+            log(f"Comandos da central: {e}")
+            time.sleep(3)
+        rapido = _rapidos or time.time() - _ultimo_controle < 90
+        time.sleep(0.25 if rapido else 1.5)
+
+
 def run_commands(devs_all, recarregar):
     global _ultimo_controle
     pend = rest("GET", "commands?status=eq.pending&select=id,device_id,action,payload,created_by&order=created_at&limit=20") or []
@@ -1200,6 +1246,8 @@ def main():
                 cofre_mt = mtime_cofre()
                 _falhas.clear(); _espera_ate.clear(); last_shot.clear()
                 log("Cofre atualizado: as capturas voltam a ser tentadas agora.")
+            if _compart.get("recarregou"):  # o laço de comandos releu a lista (painel novo)
+                devs_all, _compart["recarregou"] = _compart["devs_all"], False
             if t - ultima_lista >= DEVICES_EVERY or not devs_all:
                 devs_all, ultima_lista = recarregar(), t
                 try:
@@ -1213,10 +1261,11 @@ def main():
                         devs_all, ultima_lista = recarregar(), t
                 except Exception as e:
                     log(f"Caixa de senhas: {e}")
-            try:
-                devs_all = run_commands(devs_all, recarregar)
-            except Exception as e:
-                log(f"Comandos da central: {e}")
+            # os comandos rodam no laco_comandos (linha própria); aqui só entrega a lista atualizada
+            _compart["devs_all"], _compart["recarregar"] = devs_all, recarregar
+            if not _compart.get("linha"):
+                _compart["linha"] = threading.Thread(target=laco_comandos, daemon=True)
+                _compart["linha"].start()
             devs = [d for d in devs_all if d["enabled"]]
 
             # 1) testes de conexão, em paralelo. Só grava no banco quando a situação muda
@@ -1278,7 +1327,8 @@ def main():
             ids_vivos = {d["id"] for d, _ in vivos}
             for dev_id, (_, uso) in list(_sessoes.items()):
                 if dev_id not in ids_vivos and time.time() - uso > 30:
-                    fechar_sessao(dev_id)  # ninguém olhando há 30 s: fecha a conexão VNC
+                    with trava(dev_id):
+                        fechar_sessao(dev_id)  # ninguém olhando há 30 s: fecha a conexão VNC
 
             # 1b2) monitores que costumam apagar sozinhos
             if WAKE_BLACK:
