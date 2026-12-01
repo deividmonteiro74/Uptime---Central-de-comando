@@ -816,7 +816,13 @@ def marcar_referencia(d):
 # A central publica agent/versao.json com o código (sha256) de cada arquivo. Se algum mudou, o agente baixa,
 # confere o código, troca os arquivos e reinicia sozinho (o INICIAR_AGENTE.bat abre de novo na hora).
 ARQUIVOS_AGENTE = ("agent.py", "tvs.py", "cofre.py", "plataforma.py", "requirements.txt")
-_atualizacao = {"t": time.time() - 1740, "avisou": False}  # primeira conferência 1 min depois de abrir
+_atualizacao = {"t": time.time() - 1740, "avisou": False, "erro": None, "ok": False}  # 1ª conferência 1 min depois de abrir
+
+
+def _aviso_atualizacao(msg):
+    if _atualizacao["erro"] != msg:  # o mesmo problema só aparece uma vez
+        _atualizacao["erro"] = msg
+        log(msg)
 
 
 def _sha(caminho):
@@ -838,10 +844,21 @@ def atualizar_agente():
             log("Dica: coloque SITE_URL=https://endereço-da-central no .env para o agente se atualizar sozinho.")
         return False
     if not (SITE_URL.startswith("https://") or SITE_URL.startswith("http://127.0.0.1")):
+        _aviso_atualizacao(f"Atualização: o SITE_URL do .env precisa começar com https:// (está: {SITE_URL}).")
         return False
+    url = f"{SITE_URL}/agent/versao.json"
     try:
-        info = requests.get(f"{SITE_URL}/agent/versao.json", params={"t": int(time.time())}, timeout=20).json()
-    except Exception:
+        r = requests.get(url, params={"t": int(time.time())}, timeout=20)
+        if r.status_code != 200:
+            _aviso_atualizacao(f"Atualização: {url} respondeu {r.status_code}. Confira se a pasta agent (com o versao.json) "
+                               "está no GitHub e se o SITE_URL é o endereço da central.")
+            return False
+        info = r.json()
+    except ValueError:
+        _aviso_atualizacao(f"Atualização: {url} não devolveu o versao.json (confira o SITE_URL no .env).")
+        return False
+    except Exception as e:
+        _aviso_atualizacao(f"Atualização: não consegui abrir {url} ({type(e).__name__}).")
         return False
     novos = {}
     for nome, sha in (info.get("arquivos") or {}).items():
@@ -856,6 +873,10 @@ def atualizar_agente():
             return False
         novos[nome] = dados
     if not novos:
+        if not _atualizacao["ok"]:
+            _atualizacao["ok"] = True
+            log(f"Atualização automática ligada: o agente já está na versão mais nova ({info.get('versao', '?')}).")
+        _atualizacao["erro"] = None
         return False
     for nome, dados in novos.items():
         destino = os.path.join(HERE, nome)
