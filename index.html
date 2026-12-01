@@ -415,7 +415,7 @@ details.fgroup.flat{padding-top:14px}
     <dt>Conexão</dt><dd><i class="lamp" id="rdTlsLamp"></i><span id="rdTls"></span></dd>
     <dt>Seu aparelho</dt><dd><span id="rdDev"></span></dd>
   </dl>
-  <div class="credit">Criado por Deivid M. Monteiro · versão 6.2</div>
+  <div class="credit">Criado por Deivid M. Monteiro · versão 6.3</div>
 </div>
 
 <!-- ============================ CENTRAL ============================ -->
@@ -647,7 +647,7 @@ details.fgroup.flat{padding-top:14px}
       <button class="btn" type="button" data-key="right" aria-label="Seta para a direita">→</button>
       <button class="btn danger" type="button" data-key="alt-f4">Fechar janela (Alt+F4)</button>
     </div>
-    <p class="ctrl-hint">Cada ação chega ao computador em poucos segundos e a tela se atualiza sozinha. Uma ação por vez.</p>
+    <p class="ctrl-hint">Com o selo "Tempo real", cada clique chega ao computador em menos de 1 segundo e a tela muda sozinha. Sem ele, uma ação por vez.</p>
   </div>
 </dialog>
 
@@ -658,7 +658,7 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "6.2 (01/12)";
+const VERSAO = "6.3 (01/12)";
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
 const SUPABASE_ANON_KEY = CFG.key || "COLE_AQUI_A_PUBLISHABLE_KEY";
@@ -1353,8 +1353,24 @@ function openCtrl(id){
 $("#dlgCtrl").addEventListener("close", () => { ctrlId = null; desligarTempoReal(); pingLive(true); });
 $$("[data-click]").forEach(b => b.onclick = () => { ctrlClick = b.dataset.click; $$("[data-click]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
 async function ctrlSend(action, payload, desc){
-  if (ctrlBusy || !ctrlId) return;
+  if (!ctrlId) return;
   const nome = (devices.find(x => x.id === ctrlId) || {}).name || "";
+  // Com o tempo real ligado, cada clique sai na hora e a tela nova chega sozinha: não espera a resposta.
+  if (Date.now() - rtAt < 10000 && action !== "screenshot") {
+    const { data, error } = await sb.from("commands").insert({ device_id: ctrlId, action, payload: payload || null }).select("id").single();
+    if (error) { ctrlStatus("Não foi enviado: " + error.message); return; }
+    setTimeout(() => $("#ctrlDot")?.remove(), 700);
+    (async () => {  // só avisa se der erro
+      for (let i = 0; i < 20; i++) {
+        await new Promise(r => setTimeout(r, 500));
+        const { data: c } = await sb.from("commands").select("status,result").eq("id", data.id).single();
+        if (c && c.status === "error") { ctrlStatus("Não deu certo: " + c.result); logEvent(`Controle de ${nome}: ${c.result}`, "bad"); return; }
+        if (c && c.status === "done") return;
+      }
+    })();
+    return;
+  }
+  if (ctrlBusy) return;
   ctrlBusy = true; ctrlStatus(`Enviando ${desc || "pedido"}…`, true);
   const { data, error } = await sb.from("commands").insert({ device_id: ctrlId, action, payload: payload || null }).select("id").single();
   if (error) { ctrlBusy = false; ctrlStatus("Não foi enviado: " + error.message); return; }
@@ -1376,7 +1392,7 @@ async function ctrlSend(action, payload, desc){
   ctrlBusy = false; ctrlStatus("O agente não respondeu. Confira se ele está rodando no PC da empresa.");
 }
 $("#ctrlImg").addEventListener("click", e => {
-  if (ctrlBusy) return;
+  if (ctrlBusy && Date.now() - rtAt > 10000) return;
   const r = e.currentTarget.getBoundingClientRect(), m = monOf(ctrlId);
   const xl = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
   const x = m === "a" ? xl : m === "2" ? 0.5 + xl / 2 : xl / 2;  // ponto na área de trabalho inteira
