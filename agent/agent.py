@@ -333,23 +333,78 @@ def _acordar(d):
         c.disconnect()
 
 
-def capturar(c, d):
-    """Captura a tela; se vier preta, aperta Shift (não digita nada) para acordar o monitor e captura de novo."""
-    c.captureScreen(TMP)
-    if WAKE_BLACK and tela_preta(TMP) and time.time() - _acordou.get(d["id"], 0) > 20:
-        _acordou[d["id"]] = time.time()
-        _dorminhocos[d["id"]] = time.time()  # daqui em diante, mantém esse monitor acordado
+def esvaziar(c):
+    """Descarta respostas atrasadas que ficaram na fila da conexão VNC (depois de uma espera que passou do tempo)."""
+    while True:
         try:
-            c.keyPress("shift")
-            time.sleep(1.5)
-            c.captureScreen(TMP)
+            c.queue.get_nowait()
         except Exception:
             return
+
+
+_tentou_inc = {}
+_preto_incremental = set()  # painéis cujo VNC só manda a imagem quando recebe pedidos "do que mudou"
+
+
+def _pedir_mudancas(c, vezes=4, espera=1.5):
+    """Faz o que um VNC normal faz: pede só o que mudou, algumas vezes. Alguns servidores só começam a
+    copiar a tela de verdade quando recebem esse tipo de pedido; até lá, mandam preto."""
+    antigo = c.timeout
+    try:
+        c.timeout = espera
+        for _ in range(vezes):
+            esvaziar(c)
+            try:
+                c.captureScreen(TMP, incremental=True)
+            except TimeoutError:
+                pass
+            if not tela_preta(TMP):
+                return True
+        return False
+    finally:
+        c.timeout = antigo
+        esvaziar(c)
+
+
+def capturar(c, d):
+    """Captura a tela. Se vier preta: pede as mudanças como um VNC normal; se continuar preta, aperta Shift
+    (não digita nada) para acordar o monitor e tenta de novo."""
+    esvaziar(c)
+    c.captureScreen(TMP)
+    if not WAKE_BLACK or not tela_preta(TMP):
+        return
+    ja = d["id"] in _preto_incremental
+    # Se já tentou há pouco e não adiantou, não gasta tempo de novo a cada ciclo.
+    if ja or time.time() - _tentou_inc.get(d["id"], 0) >= 300:
+        _tentou_inc[d["id"]] = time.time()
+        try:
+            veio = _pedir_mudancas(c, vezes=2 if ja else 4)
+        except Exception:
+            veio = False
+        if veio:
+            if not ja:
+                _preto_incremental.add(d["id"])
+                evento(d, "screen_change", "A tela vinha preta; o agente passou a pedir a imagem do jeito que este VNC precisa",
+                       repetir_apos=3600)
+            return
+    if time.time() - _acordou.get(d["id"], 0) <= 20:
+        return
+    _acordou[d["id"]] = time.time()
+    _dorminhocos[d["id"]] = time.time()  # daqui em diante, mantém esse monitor acordado
+    try:
+        c.keyPress("shift")
+        time.sleep(1.5)
+        esvaziar(c)
+        c.captureScreen(TMP)
         if tela_preta(TMP):
-            evento(d, "error", "A tela continua preta mesmo depois de acordar o monitor. Confira se o "
-                               "computador está bloqueado ou com o monitor desligado.", repetir_apos=3600)
-        else:
-            evento(d, "screen_change", "A tela estava apagada; o agente acordou o monitor", repetir_apos=3600)
+            _pedir_mudancas(c, vezes=2)
+    except Exception:
+        return
+    if tela_preta(TMP):
+        evento(d, "error", "A tela continua preta mesmo depois de acordar o monitor. Confira se o "
+                           "computador está bloqueado ou com o monitor desligado.", repetir_apos=3600)
+    else:
+        evento(d, "screen_change", "A tela estava apagada; o agente acordou o monitor", repetir_apos=3600)
 
 
 def shot_vnc(d):
@@ -1241,7 +1296,7 @@ def executar_comando(c, d):
             _registrar_sucesso(d)
         rest("PATCH", f"commands?id=eq.{c['id']}", json={"status": "done", "result": str(res)[:300]})
         log(f"[{d['name']}] {c['action']}: {res}")
-        if c["action"] in ACOES:
+        if c["action"] in ACOES and "já está" not in str(res):  # "a TV já está desligada" não é ação feita
             evento(d, "action", ACOES[c["action"]] + (f" (por {quem(c)})" if quem(c) else ""))
     except Exception as e:
         msg = str(e) or type(e).__name__

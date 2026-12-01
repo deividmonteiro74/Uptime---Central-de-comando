@@ -224,26 +224,27 @@ def desligar(host, marca, porta=None):
 
 
 def _samsung(host, url, porta=None):
+    """Abre a página no navegador da TV. Tenta a porta 8002 e, se a TV não autorizar, a 8001."""
     from samsungtvws import SamsungTVWS
-    from samsungtvws.exceptions import UnauthorizedError
-    porta = porta if porta in (8001, 8002) else 8002
-    tv = SamsungTVWS(host=host, port=porta, token_file=_arquivo_token("samsung", host) + ".txt",
-                     timeout=30, name="Uptime Central")
-    try:
-        tv.open_browser(url)
-    except UnauthorizedError:
-        raise RuntimeError(AVISO_SAMSUNG)
-    except Exception as e:
-        if "timeOut" in str(e) or "unauthorized" in str(e).lower():
-            raise RuntimeError(AVISO_SAMSUNG)
-        raise RuntimeError(f"Não consegui falar com a TV Samsung ({type(e).__name__}: {e}). "
-                           "Se for a primeira vez, aceite o aviso que aparece na TV e tente de novo.")
-    finally:
+    portas = [porta] if porta in (8001, 8002) else [8002, 8001]
+    ultimo = None
+    for p in portas:
+        tv = SamsungTVWS(host=host, port=p, token_file=_arquivo_token("samsung", host) + ".txt",
+                         timeout=30, name="Uptime Central")
         try:
-            tv.close()
-        except Exception:
-            pass
-    return "Página aberta no navegador da TV Samsung."
+            tv.open_browser(url)
+            return "Página aberta no navegador da TV Samsung."
+        except Exception as e:
+            ultimo = e
+        finally:
+            try:
+                tv.close()
+            except Exception:
+                pass
+    if _sem_autorizacao(ultimo):
+        raise RuntimeError(AVISO_SAMSUNG)
+    raise RuntimeError(f"Não consegui falar com a TV Samsung ({type(ultimo).__name__}: {ultimo}). "
+                       "Se for a primeira vez, aceite o aviso que aparece na TV e tente de novo.")
 
 
 AVISO_SAMSUNG = ("A TV Samsung ainda não autorizou a central. Clique de novo olhando para a TV: vai aparecer um aviso "
@@ -253,23 +254,33 @@ AVISO_SAMSUNG = ("A TV Samsung ainda não autorizou a central. Clique de novo ol
                  "como Permitido na lista de dispositivos.")
 
 
+def _sem_autorizacao(e):
+    t = str(e)
+    return "timeOut" in t or "unauthorized" in t.lower() or type(e).__name__ == "UnauthorizedError"
+
+
 def _samsung_tecla(host, tecla, porta=None):
+    """Aperta uma tecla do controle pela rede. Tenta a porta segura (8002) e, se a TV não autorizar, a 8001,
+    que alguns modelos usam para o controle pela rede."""
     from samsungtvws import SamsungTVWS
-    porta = porta if porta in (8001, 8002) else 8002
-    tv = SamsungTVWS(host=host, port=porta, token_file=_arquivo_token("samsung", host) + ".txt",
-                     timeout=30, name="Uptime Central")
-    try:
-        tv.send_key(tecla)
-    except Exception as e:
-        txt = str(e)
-        if "timeOut" in txt or "unauthorized" in txt.lower() or type(e).__name__ == "UnauthorizedError":
-            raise RuntimeError(AVISO_SAMSUNG)
-        raise RuntimeError(f"Não consegui falar com a TV Samsung ({type(e).__name__}: {txt}).")
-    finally:
+    portas = [porta] if porta in (8001, 8002) else [8002, 8001]
+    ultimo = None
+    for p in portas:
+        tv = SamsungTVWS(host=host, port=p, token_file=_arquivo_token("samsung", host) + ".txt",
+                         timeout=30, name="Uptime Central")
         try:
-            tv.close()
-        except Exception:
-            pass
+            tv.send_key(tecla)
+            return
+        except Exception as e:
+            ultimo = e
+        finally:
+            try:
+                tv.close()
+            except Exception:
+                pass
+    if _sem_autorizacao(ultimo):
+        raise RuntimeError(AVISO_SAMSUNG)
+    raise RuntimeError(f"Não consegui falar com a TV Samsung ({type(ultimo).__name__}: {ultimo}).")
 
 
 class _lg_cliente:

@@ -1,8 +1,8 @@
 {
- "versao": "7.7",
+ "versao": "7.8",
  "arquivos": {
-  "agent.py": "16a1fb4a615470d5cdc7e419c0e189343340bfeb838c221fd0d7c733be3d5316",
-  "tvs.py": "be4ee15d97b141dd632c8072062f5d30e957e640da14657abe1cb369cffc1181",
+  "agent.py": "3c4075c735be988c80bbad54fadca98e647ca8dd7b7c0370d786dc88fc01b77f",
+  "tvs.py": "47bccee4573de21370cdefb786161a39d9043a9f46dd32af3256639e8ecc626a",
   "cofre.py": "55940ac7e64bd9abacf473a4bbd4a4729e94440b7d9044fea09cc2f82f74287e",
   "plataforma.py": "395ab4943ad62a9663845625e5f9ea66dc6090f083284ec76365afabbf854441",
   "requirements.txt": "db9e08bdff092e4f44013a8178189301de43e69328dc5c894123504e730a5451"
