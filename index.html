@@ -271,7 +271,7 @@ td .m{color:var(--mute)}
   aspect-ratio:16/9; border-radius:var(--r-panel); overflow:hidden; background:#060a12; position:relative;
   box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px #222f4a; display:grid; place-items:center; margin:7px 7px 0;
 }
-.pv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:zoom-in}
+.pv img,.pv canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:zoom-in}
 .pv .msg b{color:#46567a}
 .p-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .p-head h2{margin:0;font-stretch:125%;font-weight:760;font-size:var(--t-h1);letter-spacing:-.025em;line-height:1.1;min-width:0;overflow-wrap:anywhere}
@@ -354,6 +354,7 @@ details.fgroup.flat{padding-top:14px}
 @media (prefers-reduced-motion:no-preference){.live.on i{animation:blink 1.6s ease-in-out infinite}@keyframes blink{50%{opacity:.35}}}
 .live.paused{display:inline-flex;color:var(--mute);cursor:pointer;font-weight:500}
 .live.paused i{background:var(--idle);box-shadow:none;animation:none}
+.live.rtv{color:#8be0b0} .live.rtv i{background:var(--ok);box-shadow:0 0 0 3px #5ad59633}
 
 /* ---------- controle remoto ---------- */
 #dlgCtrl{width:min(1320px,97vw);max-height:96vh}
@@ -372,7 +373,7 @@ details.fgroup.flat{padding-top:14px}
 .rt::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--idle)}
 .rt.on{color:var(--ok)} .rt.on::before{background:var(--ok);box-shadow:0 0 8px #5ad59688}
 .montabs button{padding:6px 12px;font-size:13px}
-.pv img.mon-1{object-position:0 50%} .pv img.mon-2{object-position:100% 50%} .pv img.mon-a,.glass.wide img{object-fit:contain}
+.pv .mon-1{object-position:0 50%} .pv .mon-2{object-position:100% 50%} .pv .mon-a,.glass.wide img{object-fit:contain}
 #pMon{margin:0 0 var(--s-3)}
 .ctrl-dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid var(--amber);box-shadow:0 0 0 4px #f4ab3d40;pointer-events:none}
 .ctrl-bar{display:flex;gap:var(--s-2);flex-wrap:wrap;align-items:center}
@@ -452,7 +453,7 @@ details.fgroup.flat{padding-top:14px}
     <dt>Conexão</dt><dd><i class="lamp" id="rdTlsLamp"></i><span id="rdTls"></span></dd>
     <dt>Seu aparelho</dt><dd><span id="rdDev"></span></dd>
   </dl>
-  <div class="credit">Criado por Deivid M. Monteiro · versão 7.1</div>
+  <div class="credit">Criado por Deivid M. Monteiro · versão 7.2</div>
 </div>
 
 <!-- ============================ CENTRAL ============================ -->
@@ -703,7 +704,7 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "7.1 (01/12)";
+const VERSAO = "7.2 (01/12)";
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
 const SUPABASE_ANON_KEY = CFG.key || "COLE_AQUI_A_PUBLISHABLE_KEY";
@@ -1118,7 +1119,11 @@ function renderPanel(){
   if (!d) return;
   const [st, label] = stateOf(d), tv = d.kind === "tv", pc = d.kind === "pc", c = urlCache[d.id];
   const big = c && (c.full || c.thumb);
-  $("#pv").innerHTML = big && d.enabled ? `<img src="${esc(big)}" class="mon-${monOf(d.id)}" alt="Tela de ${esc(d.name)}" data-act="zoom" data-id="${d.id}">` : `<div class="msg">${screenMsg(d, st)}</div>`;
+  if (rtDe(d.id) && d.enabled) {  // tempo real: o painel mostra o quadro que vai sendo pintado
+    let cv = $("#pvCv");
+    if (!cv) { $("#pv").innerHTML = `<canvas id="pvCv" role="img" aria-label="Tela de ${esc(d.name)} em tempo real" data-act="zoom" data-id="${d.id}"></canvas>`; cv = $("#pvCv"); }
+    cv.className = `mon-${monOf(d.id)}`; drawPv();
+  } else $("#pv").innerHTML = big && d.enabled ? `<img src="${esc(big)}" class="mon-${monOf(d.id)}" alt="Tela de ${esc(d.name)}" data-act="zoom" data-id="${d.id}">` : `<div class="msg">${screenMsg(d, st)}</div>`;
   $("#pMon").hidden = !duplo(d.id) || !big;
   $$("#pMon [data-mon]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mon === monOf(d.id))));
   const pimg = $("#pv img"); if (pimg) { pimg.onload = () => medirAspecto(d.id, pimg); if (pimg.complete) medirAspecto(d.id, pimg); }
@@ -1474,7 +1479,8 @@ function pintar(src, x, y, W, H){
       ctrlBuf.getContext("2d").drawImage(img, 0, 0, w, h);
     } else ctrlBuf.getContext("2d").drawImage(img, x, y);
     if (ctrlId) medirAspecto(ctrlId, { naturalWidth: ctrlBuf.width, naturalHeight: ctrlBuf.height });
-    drawCtrl(); respondeu();
+    drawCtrl(); drawPv(); respondeu();
+    if (selId === telaId && !$("#pvCv") && rtDe(selId)) { renderPanel(); renderLive(); }  // primeira tela: o painel passa a usar o tempo real
   }).catch(() => {});
 }
 function respondeu(){
@@ -1496,25 +1502,35 @@ function renderRt(){
   e.textContent = on ? "Tempo real" : "Imagem a cada 3 s";
   e.title = on ? "A tela chega direto do computador, no momento em que muda." : "O tempo real não está ligado; a tela atualiza a cada 3 segundos.";
 }
-async function ligarTempoReal(id){
-  desligarTempoReal();
+// Um canal de tempo real por vez: o do painel que está sendo olhado (no painel lateral ou no Controlar).
+let telaId = null;
+const rtDe = id => telaId === id && Date.now() - rtAt < 10000 && ctrlBuf.width > 0;
+async function vigiar(id){
+  if (id === telaId) return;
+  desligarTempoReal(); telaId = id; ctrlBuf.width = 0; ctrlSrcUrl = null;
+  if (!id) return;
   try { if (sb.realtime.setAuth) await sb.realtime.setAuth(); } catch (e) {}
-  const hora = () => { if (!ctrlBusy && !cliqueAt) ctrlStatus(`Tela de ${new Date().toLocaleTimeString("pt-BR")}`); };
+  if (telaId !== id) return;
+  const chegou = () => { const antes = rtAt; rtAt = Date.now(); renderRt(); if (Date.now() - antes > 10000) { renderPanel(); renderLive(); }
+    if (ctrlId === id && !ctrlBusy && !cliqueAt) ctrlStatus(`Tela de ${new Date().toLocaleTimeString("pt-BR")}`); };
   rtChan = sb.channel(`tela:${id}`, { config: { private: true } })
     .on("broadcast", { event: "frame" }, ({ payload }) => {
-      if (ctrlId !== id || !payload || !payload.img) return;
-      rtAt = Date.now(); ctrlSrcUrl = "rt"; pintar("data:image/jpeg;base64," + payload.img, undefined, undefined, payload.w, payload.h); renderRt(); hora();
+      if (telaId !== id || !payload || !payload.img) return;
+      ctrlSrcUrl = "rt"; pintar("data:image/jpeg;base64," + payload.img, undefined, undefined, payload.w, payload.h); chegou();
     })
     .on("broadcast", { event: "patch" }, ({ payload }) => {  // só o pedaço da tela que mudou
-      if (ctrlId !== id || !payload || !payload.img) return;
-      rtAt = Date.now(); pintar("data:image/jpeg;base64," + payload.img, payload.x, payload.y, payload.W, payload.H); renderRt(); hora();
+      if (telaId !== id || !payload || !payload.img) return;
+      pintar("data:image/jpeg;base64," + payload.img, payload.x, payload.y, payload.W, payload.H); chegou();
     })
-    .on("broadcast", { event: "same" }, () => {  // a tela não mudou: só atualiza o horário
-      if (ctrlId !== id || !ctrlSrcUrl) return;
-      rtAt = Date.now(); renderRt(); hora();
-    }).subscribe();
+    .on("broadcast", { event: "same" }, () => { if (telaId === id && ctrlBuf.width) chegou(); })  // tela parada
+    .subscribe();
 }
-function desligarTempoReal(){ if (rtChan) { sb.removeChannel(rtChan); rtChan = null; } rtAt = 0; }
+function drawPv(){
+  const cv = $("#pvCv"); if (!cv || !ctrlBuf.width || selId !== telaId) return;
+  if (cv.width !== ctrlBuf.width || cv.height !== ctrlBuf.height) { cv.width = ctrlBuf.width; cv.height = ctrlBuf.height; }
+  cv.getContext("2d").drawImage(ctrlBuf, 0, 0);
+}
+function desligarTempoReal(){ if (rtChan) { sb.removeChannel(rtChan); rtChan = null; } rtAt = 0; telaId = null; }
 setInterval(() => { if (ctrlId && $("#dlgCtrl").open) renderRt(); }, 3000);
 function updateCtrl(){
   if (!ctrlId || !$("#dlgCtrl").open) return;
@@ -1530,12 +1546,13 @@ function updateCtrl(){
 }
 function openCtrl(id){
   if (!isAdmin()) return;
-  ctrlId = id; selId = id; ctrlBusy = false; ctrlSrcUrl = null; ctrlBuf.width = 0; cliqueAt = 0;
+  ctrlId = id; selId = id; ctrlBusy = false; cliqueAt = 0;
+  if (telaId !== id) { ctrlSrcUrl = null; ctrlBuf.width = 0; }
   const cv = $("#ctrlImg"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
-  $("#dlgCtrl").showModal(); ligarTempoReal(id); updateCtrl(); fetchImages(); pingLive(true);
+  $("#dlgCtrl").showModal(); updateCtrl(); drawCtrl(); fetchImages(); pingLive(true);
   if (!urlCache[id]) ctrlSend("screenshot");
 }
-$("#dlgCtrl").addEventListener("close", () => { ctrlId = null; desligarTempoReal(); pingLive(true); });
+$("#dlgCtrl").addEventListener("close", () => { ctrlId = null; pingLive(true); renderPanel(); });
 $$("[data-click]").forEach(b => b.onclick = () => { ctrlClick = b.dataset.click; $$("[data-click]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
 async function ctrlSend(action, payload, desc){
   if (!ctrlId) return;
@@ -1696,15 +1713,19 @@ function liveTarget(){ return document.hidden || $("#app").hidden || livePaused(
 function renderLive(){
   const e = $("#pLive"), cand = liveCandidate(), d = liveTarget();
   const same = d && d.id === selId, paused = !d && cand && cand.id === selId && livePaused();
-  e.className = "live" + (same ? " on" : paused ? " paused" : "");
-  e.querySelector("span").textContent = same ? "Ao vivo" : paused ? "Ao vivo pausado. Toque para continuar." : "";
-  e.title = same ? "Imagem nova a cada 3 segundos, quando a tela muda" : "";
+  const rt = same && rtDe(d.id);
+  e.className = "live" + (same ? " on" : paused ? " paused" : "") + (rt ? " rtv" : "");
+  e.querySelector("span").textContent = rt ? "Tempo real" : same ? "Ao vivo" : paused ? "Ao vivo pausado. Toque para continuar." : "";
+  e.title = rt ? "A tela chega no momento em que muda" : same ? "Imagem nova a cada 3 segundos, quando a tela muda" : "";
 }
 let lastPing = { id: null, t: 0 }, semFast = false;
 async function pingLive(force){
   renderLive();
-  const d = liveTarget(); if (!d) return;
-  const fast = !!(ctrlId === d.id && $("#dlgCtrl").open), chave = d.id + (fast ? ":fast" : "");
+  const d = liveTarget();
+  const alvoRt = d && isAdmin() ? d.id : null;  // tempo real é só para administradores (o canal é privado)
+  if (alvoRt !== telaId) { vigiar(alvoRt); if (!alvoRt) renderPanel(); }
+  if (!d) return;
+  const fast = isAdmin(), chave = d.id + (fast ? ":fast" : "");
   if (!force && lastPing.id === chave && Date.now() - lastPing.t < 8000) return;  // a tela muda a cada 3 s; o aviso basta a cada 10
   lastPing = { id: chave, t: Date.now() };
   const row = { device_id: d.id, until: new Date(Date.now() + 25000).toISOString(), ...(semFast ? {} : { fast }) };
