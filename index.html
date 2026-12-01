@@ -453,7 +453,7 @@ details.fgroup.flat{padding-top:14px}
     <dt>Conexão</dt><dd><i class="lamp" id="rdTlsLamp"></i><span id="rdTls"></span></dd>
     <dt>Seu aparelho</dt><dd><span id="rdDev"></span></dd>
   </dl>
-  <div class="credit">Criado por Deivid M. Monteiro · versão 7.3</div>
+  <div class="credit">Criado por Deivid M. Monteiro · versão 7.5</div>
 </div>
 
 <!-- ============================ CENTRAL ============================ -->
@@ -704,7 +704,7 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "7.3 (01/12)";
+const VERSAO = "7.5 (01/12)";
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
 const SUPABASE_ANON_KEY = CFG.key || "COLE_AQUI_A_PUBLISHABLE_KEY";
@@ -935,6 +935,7 @@ function stateOf(d){
   if (d.kind === "tv") {
     if (d.status === "offline") return ["offline", "Desligada ou sem rede"];
     if (d.status === "online" && d.tv_status === "standby") return ["warn", "TV desligada"];
+    if (d.status === "online" && d.tv_status === "on" && d.screen_ok === false) return ["warn", "TV fora da página"];
   } else if (d.status === "online") {
     const offs = tvsDesligadas(d);  // o computador está ligado, mas a TV dele não
     if (offs.length) return ["warn", offs.length === 2 ? "TVs desligadas" : `${offs[0]} desligada`];
@@ -999,7 +1000,8 @@ function screenMsg(d, st){
   if (st === "disabled") return `<b>${esc(d.name)}</b>Desabilitado na central`;
   if (st === "offline") return urlCache[d.id] ? "Sem conexão. Esta é a última imagem." : `<b>${esc(d.name)}</b>Sem conexão`;
   if (st === "warn") { const curto = stateOf(d)[1];
-    const longo = /desligad/.test(curto) ? (d.kind === "tv" ? "TV desligada" : `${curto} deste computador`) : "Tela diferente da tela de referência";
+    const longo = /desligad/.test(curto) ? (d.kind === "tv" ? "TV desligada" : `${curto} deste computador`)
+      : curto === "TV fora da página" ? "A TV está mostrando outro aplicativo ou entrada" : "Tela diferente da tela de referência";
     return urlCache[d.id] ? curto : `<b>${esc(d.name)}</b>${longo}`; }
   if (st === "stale") return `<b>${esc(d.name)}</b>O agente não responde há mais de 3 minutos`;
   if (st === "unknown" && !d.last_seen) return `<b>${esc(d.name)}</b>Aguardando o agente testar este painel (até 1 minuto)`;
@@ -1140,6 +1142,7 @@ function renderPanel(){
   if (pc) facts.push(["Tela real (VNC)", ativar("Não usa", "Cadastrar senha do VNC"), "full"]);
   const TVTXT = { on: "Ligada", standby: "Desligada (em espera)", off: "Desligada ou fora da rede" };
   if (tv) facts.push(["Tela da TV", esc(TVTXT[d.tv_status] || "Ainda não verificada"), "full"]);
+  if (tv && d.tv_status === "on" && d.screen_ok != null) facts.push(["Na tela agora", d.screen_ok ? "A página do painel" : "Outro aplicativo ou entrada HDMI" + (d.auto_open ? " (reabre a página sozinha)" : ""), "full"]);
   if (!tv && d.tv_address) facts.push([d.tv2_address ? "TV 1" : "TV deste computador", esc(TVTXT[d.tv_status] || "Ainda não verificada") + ` <span class="dim">(${esc(d.tv_address)})</span>`, "full"]);
   if (!tv && d.tv2_address) facts.push(["TV 2", esc(TVTXT[d.tv2_status] || "Ainda não verificada") + ` <span class="dim">(${esc(d.tv2_address)})</span>`, "full"]);
   const na = noAr[d.id];
@@ -1164,7 +1167,8 @@ function renderPanel(){
   if (isAdmin() && d.enabled && (tv || d.tv_address || d.tv2_address)) $("#pMain").insertAdjacentHTML("beforeend",
     tvOff(d) || (tv && d.status === "offline") ? `<button class="btn" data-act="tv_on" data-id="${id}">Ligar TV</button>` : `<button class="btn" data-act="tv_off" data-id="${id}">Desligar TV</button>`);
   const soUm = d.kind === "vnc" && d.monitors === 2 && aspecto[d.id] && aspecto[d.id] <= 2.4;
-  const nota = soUm ? "Este computador tem 2 monitores, mas o VNC dele está mandando só o principal. No UltraVNC desse computador, ative o segundo monitor (veja o README: Segundo monitor)."
+  const nota = tv && !c ? "A tela de uma Smart TV não pode ser copiada pela rede (Samsung e LG não permitem). A prévia é a página desta TV aberta no PC da empresa, a cada 3 minutos, e a central confere se a TV está com a página na tela."
+    : soUm ? "Este computador tem 2 monitores, mas o VNC dele está mandando só o principal. No UltraVNC desse computador, ative o segundo monitor (veja o README: Segundo monitor)."
     : tv ? "A prévia é a página que esta TV deve mostrar, aberta no PC da empresa."
     : pc && d.monitor_url ? "A prévia é a página deste painel, aberta no PC da empresa. Para ver a tela real do computador, cadastre a senha do VNC." : "";
   $("#pNote").hidden = !nota; $("#pNote").textContent = nota;
