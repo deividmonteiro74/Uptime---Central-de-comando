@@ -186,6 +186,8 @@ def verificar(d):
             if st != "off" and not mac_novo and not mac:
                 mac_novo = tvs.mac_do_ip(host)
             res.append((campo, st, mac_novo))
+            if d["kind"] == "tv" and d.get("monitor_url") and st == "on" and hasattr(tvs, "app_na_frente"):
+                d["_app"] = tvs.app_na_frente(host, marca)  # o navegador com a página está na tela?
     except Exception:
         pass  # problema na parte da TV não pode parar o teste do computador
     return ok, res
@@ -904,6 +906,33 @@ def atualizar_agente():
     return True
 
 
+# ---------------- Smart TV: a página continua na tela? ----------------
+_reaberta = {}  # id -> hora da última reabertura automática
+
+
+def conferir_pagina_tv(d):
+    """Para a Smart TV, screen_ok indica se o navegador com a página está na tela (null = a TV não informa).
+    Com "Abrir a página sozinho" marcado, reabre a página quando a TV sai dela (no máximo a cada 5 min)."""
+    app = d.pop("_app", None)
+    if d["kind"] != "tv" or "screen_ok" not in d:
+        return
+    novo = None if (app is None or d.get("tv_status") != "on") else (app == "browser")
+    if novo != d.get("screen_ok"):
+        if novo is False:
+            evento(d, "screen_odd", "A TV saiu da página do painel (outro app ou entrada HDMI na tela)")
+        elif novo is True and d.get("screen_ok") is False:
+            evento(d, "screen_ok", "A TV voltou para a página do painel")
+        d["screen_ok"] = novo
+        rest("PATCH", f"devices?id=eq.{d['id']}", json={"screen_ok": novo})
+    if novo is False and d.get("auto_open") and time.time() - _reaberta.get(d["id"], 0) > 300:
+        _reaberta[d["id"]] = time.time()
+        try:
+            abrir_tv(d)
+            evento(d, "action", "Correção automática: reabriu a página na TV")
+        except Exception as e:
+            evento(d, "error", f"Correção automática não conseguiu reabrir a página na TV: {e}", repetir_apos=3600)
+
+
 # ---------------- correção automática da tela ----------------
 # Painel com "Corrigir sozinho" ligado e tela diferente da referência:
 # 1 min depois aperta F5; 3 min depois reabre a página do painel (se cadastrada); 6 min depois desiste e avisa.
@@ -1314,6 +1343,10 @@ def main():
                 tv_antes = d.get("tv_status")
                 for campo, tv_st, tv_mac in tvres:
                     registrar_tv(d, campo, tv_st, tv_mac)
+                try:
+                    conferir_pagina_tv(d)
+                except Exception as e:
+                    log(f"[{d['name']}] conferir a página da TV: {e}")
                 if "tv_status" in d:
                     # Smart TV saiu da espera (continua na rede, então o status não muda): abre a página
                     if d["kind"] == "tv" and tv_antes in ("standby", "off") and d.get("tv_status") == "on" \

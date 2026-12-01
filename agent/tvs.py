@@ -109,6 +109,35 @@ def estado(host, marca):
     return ("on" if _ping(host) else "off"), None
 
 
+# ---------------- o que está na frente da TV ----------------
+def app_na_frente(host, marca):
+    """"browser" se o navegador (com a página do painel) está na tela, "other" se é outro app ou entrada HDMI,
+    None se a TV não informa. Samsung: pela API da porta 8001. LG: pela conexão autorizada (só se já autorizada)."""
+    if not host:
+        return None
+    if marca != "lg":
+        try:
+            import requests
+            r = requests.get(f"http://{host}:8001/api/v2/applications/org.tizen.browser", timeout=3)
+            if r.status_code == 200:
+                j = r.json()
+                return "browser" if j.get("visible") else "other"
+        except Exception:
+            pass
+        return None
+    if not os.path.exists(_arquivo_token("lg", host) + ".json"):
+        return None  # nunca autorizada: não fica pedindo autorização na tela da TV
+    try:
+        from pywebostv.controls import WebOSControlBase
+        with _lg_cliente(host) as c:
+            resp = WebOSControlBase(c).request("ssap://com.webos.applicationManager/getForegroundAppInfo", {},
+                                               block=True, timeout=10)
+        app = ((resp or {}).get("payload") or {}).get("appId") or ""
+        return ("browser" if "browser" in app else "other") if app else None
+    except Exception:
+        return None
+
+
 # ---------------- ligar e desligar ----------------
 def redes_locais():
     """IPs deste PC (cabo e Wi-Fi)."""
