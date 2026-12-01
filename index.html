@@ -274,6 +274,9 @@ td .m{color:var(--mute)}
 #histList .ok i{background:var(--ok)} #histList .bad i{background:var(--bad)} #histList .warn i{background:var(--amber)} #histList .info i{background:var(--signal)}
 #histList .vazio{display:block;color:var(--mute);border:0}
 #histMore{margin-top:var(--s-2);padding:0}
+.flabel{font-size:13px;color:var(--mute)}
+.chips.dias button{padding:7px 14px;font-size:13.5px}
+.chips.dias button[aria-pressed="true"]{background:#f4ab3d1f;border-color:var(--amber);color:var(--ink)}
 
 /* ---------- diálogos e aviso ---------- */
 dialog{
@@ -429,6 +432,7 @@ details.fgroup.flat{padding-top:14px}
         <button id="btnTvOnAll" hidden>Ligar todas as TVs</button>
         <button id="btnTvOffAll" hidden>Desligar todas as TVs</button>
         <button id="btnOpenAll" hidden>Abrir a página em todas as Smart TVs</button>
+        <button id="btnHorario" hidden>Horário automático</button>
       </div>
       <button class="btn" id="btnNew" hidden>Novo painel</button>
       <button class="btn quiet" id="btnMe" aria-haspopup="true" aria-expanded="false">Conta</button>
@@ -563,6 +567,26 @@ details.fgroup.flat{padding-top:14px}
     <p class="hint" id="ldHint"></p>
     <p class="err" id="ldErr" role="alert"></p>
     <div class="dlg-acts"><button class="btn quiet" type="button" data-close="dlgLogin">Cancelar</button><button class="btn primary" value="save">Guardar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgHorario">
+  <form class="dlg" id="horarioForm" method="dialog" novalidate>
+    <h3>Horário automático das TVs</h3>
+    <p>O PC da empresa liga e desliga todas as TVs cadastradas nestes horários. Se uma TV não ligar, ele tenta de novo mais duas vezes.</p>
+    <label class="chk"><input type="checkbox" id="hAuto"><div>Ligar e desligar as TVs sozinho</div></label>
+    <div class="grid2">
+      <div class="field"><label for="hOn">Ligar às</label><input id="hOn" type="time" value="07:00"></div>
+      <div class="field"><label for="hOff">Desligar às</label><input id="hOff" type="time" value="19:00"></div>
+    </div>
+    <div class="field"><span class="flabel" id="hDiasLbl">Dias</span>
+      <div class="chips dias" role="group" aria-labelledby="hDiasLbl" id="hDias">
+        <button type="button" data-dia="1">Seg</button><button type="button" data-dia="2">Ter</button><button type="button" data-dia="3">Qua</button><button type="button" data-dia="4">Qui</button><button type="button" data-dia="5">Sex</button><button type="button" data-dia="6">Sáb</button><button type="button" data-dia="7">Dom</button>
+      </div>
+    </div>
+    <p class="hint" id="hHint"></p>
+    <p class="err" id="hErr" role="alert"></p>
+    <div class="dlg-acts"><button class="btn quiet" type="button" data-close="dlgHorario">Cancelar</button><button class="btn primary" value="save">Salvar horário</button></div>
   </form>
 </dialog>
 
@@ -1091,6 +1115,7 @@ function renderHud(){
   const comTv = devices.filter(d => d.enabled && (d.kind === "tv" || d.tv_address));
   $("#btnOpenAll").hidden = !devices.some(d => d.kind === "tv" && d.enabled && d.monitor_url);
   $("#btnTvOnAll").hidden = $("#btnTvOffAll").hidden = !(isAdmin() && comTv.length);
+  $("#btnHorario").hidden = $("#btnTvOnAll").hidden;
   $("#btnTvs").hidden = $("#btnOpenAll").hidden && $("#btnTvOnAll").hidden;
   $("#emptyTxt").textContent = isAdmin() ? "Cadastre os computadores e as Smart TVs que a central deve acompanhar." : "Peça ao administrador para cadastrar os painéis.";
   $("#btnNewEmpty").hidden = !isAdmin();
@@ -1383,6 +1408,47 @@ $("#loginDefForm").addEventListener("submit", async e => {
   try { await sendSecret(null, "plataforma", { usuario: u, senha: pw }); }
   catch (e2) { return $("#ldErr").textContent = "Não foi guardado: " + e2.message; }
   $("#dlgLogin").close(); toast("Login padrão enviado. O PC da empresa guarda em alguns segundos."); logEvent("Login padrão da plataforma enviado");
+});
+
+/* ---------- horário automático das TVs ---------- */
+const NOMES_DIAS = { 1: "segunda", 2: "terça", 3: "quarta", 4: "quinta", 5: "sexta", 6: "sábado", 7: "domingo" };
+function textoDias(d){
+  if (d.length === 7) return "todos os dias";
+  const seguidos = d.length >= 3 && d.every((x, i) => i === 0 || x === d[i - 1] + 1);
+  if (seguidos) return `de ${NOMES_DIAS[d[0]]} a ${NOMES_DIAS[d[d.length - 1]]}`;
+  const n = d.map(x => NOMES_DIAS[x]);
+  return n.length > 1 ? n.slice(0, -1).join(", ") + " e " + n[n.length - 1] : `só ${n[0]}`;
+}
+function diasMarcados(){ return $$("#hDias [data-dia]").filter(b => b.getAttribute("aria-pressed") === "true").map(b => +b.dataset.dia); }
+function resumoHorario(){
+  const dias = diasMarcados();
+  const txt = !$("#hAuto").checked ? "Desligado: as TVs só ligam e desligam quando alguém mandar."
+    : !dias.length ? "Escolha pelo menos um dia."
+    : `As TVs ligam às ${$("#hOn").value || "--:--"} e desligam às ${$("#hOff").value || "--:--"}, ${textoDias(dias)}.`;
+  $("#hHint").textContent = txt;
+}
+$$("#hDias [data-dia]").forEach(b => b.onclick = () => { b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); resumoHorario(); });
+["#hAuto", "#hOn", "#hOff"].forEach(sel => $(sel).addEventListener("input", resumoHorario));
+$("#btnHorario").onclick = async () => {
+  $("#menuTvs").hidden = true; $("#hErr").textContent = "";
+  const { data, error } = await sb.from("settings").select("*").eq("id", 1).maybeSingle();
+  if (error) return toast("Falta atualizar o banco: rode o supabase/atualizacao_01-12.sql no Supabase.");
+  const c = data || {};
+  $("#hAuto").checked = !!c.tv_auto; $("#hOn").value = c.tv_on_at || "07:00"; $("#hOff").value = c.tv_off_at || "19:00";
+  const dias = (c.tv_days || "1,2,3,4,5").split(",").map(Number);
+  $$("#hDias [data-dia]").forEach(b => b.setAttribute("aria-pressed", String(dias.includes(+b.dataset.dia))));
+  resumoHorario(); $("#dlgHorario").showModal();
+};
+$("#horarioForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const dias = diasMarcados(), on = $("#hOn").value, off = $("#hOff").value;
+  if ($("#hAuto").checked && (!on || !off)) return $("#hErr").textContent = "Preencha os dois horários.";
+  if ($("#hAuto").checked && !dias.length) return $("#hErr").textContent = "Escolha pelo menos um dia.";
+  if ($("#hAuto").checked && on === off) return $("#hErr").textContent = "Os horários de ligar e desligar precisam ser diferentes.";
+  const { error } = await sb.from("settings").upsert({ id: 1, tv_auto: $("#hAuto").checked, tv_on_at: on, tv_off_at: off, tv_days: dias.join(","), updated_at: new Date().toISOString() });
+  if (error) return $("#hErr").textContent = "Não foi salvo: " + error.message;
+  $("#dlgHorario").close(); toast($("#hAuto").checked ? "Horário salvo. " + $("#hHint").textContent : "Horário automático desligado.");
+  logEvent($("#hAuto").checked ? `Horário das TVs: liga ${on}, desliga ${off}` : "Horário automático das TVs desligado");
 });
 
 // o aviso de erro some assim que a pessoa volta a digitar
