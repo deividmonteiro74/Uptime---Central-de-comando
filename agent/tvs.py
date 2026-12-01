@@ -179,6 +179,7 @@ def ligar(host, marca, mac):
     destinos = {"255.255.255.255"}
     if host and host.count(".") == 3:
         destinos.add(host.rsplit(".", 1)[0] + ".255")
+        destinos.add(".".join(host.split(".")[:2]) + ".255.255")  # redes com máscara 255.255.0.0
         destinos.add(host)
     # manda por cada placa de rede (cabo e Wi-Fi), para chegar mesmo com o PC em duas redes
     for origem in [None] + sorted(redes_locais()):
@@ -231,9 +232,10 @@ def _samsung(host, url, porta=None):
     try:
         tv.open_browser(url)
     except UnauthorizedError:
-        raise RuntimeError("A TV Samsung recusou a conexão. Na TV: Configurações › Geral › Gerenciador de "
-                           "dispositivos externos › Gerenciador de conexão de dispositivos: permita o 'Uptime Central'.")
+        raise RuntimeError(AVISO_SAMSUNG)
     except Exception as e:
+        if "timeOut" in str(e) or "unauthorized" in str(e).lower():
+            raise RuntimeError(AVISO_SAMSUNG)
         raise RuntimeError(f"Não consegui falar com a TV Samsung ({type(e).__name__}: {e}). "
                            "Se for a primeira vez, aceite o aviso que aparece na TV e tente de novo.")
     finally:
@@ -244,13 +246,25 @@ def _samsung(host, url, porta=None):
     return "Página aberta no navegador da TV Samsung."
 
 
+AVISO_SAMSUNG = ("A TV Samsung ainda não autorizou a central. Clique de novo olhando para a TV: vai aparecer um aviso "
+                 "pedindo para permitir o 'Uptime Central'; aceite com o controle em até 30 segundos. Se o aviso não "
+                 "aparecer: Configurações › Geral › Gerenciador de dispositivos externos › Gerenciador de conexão de "
+                 "dispositivos › Notificação de acesso: 'Somente na primeira vez', e confira se 'Uptime Central' está "
+                 "como Permitido na lista de dispositivos.")
+
+
 def _samsung_tecla(host, tecla, porta=None):
     from samsungtvws import SamsungTVWS
     porta = porta if porta in (8001, 8002) else 8002
     tv = SamsungTVWS(host=host, port=porta, token_file=_arquivo_token("samsung", host) + ".txt",
-                     timeout=15, name="Uptime Central")
+                     timeout=30, name="Uptime Central")
     try:
         tv.send_key(tecla)
+    except Exception as e:
+        txt = str(e)
+        if "timeOut" in txt or "unauthorized" in txt.lower() or type(e).__name__ == "UnauthorizedError":
+            raise RuntimeError(AVISO_SAMSUNG)
+        raise RuntimeError(f"Não consegui falar com a TV Samsung ({type(e).__name__}: {txt}).")
     finally:
         try:
             tv.close()

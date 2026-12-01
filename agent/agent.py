@@ -1172,8 +1172,17 @@ def laco_comandos():
         time.sleep(0.25 if rapido else 1.5)
 
 
+# Prévias de página usam o navegador escondido (Playwright), que só pode ser usado pela linha principal do agente.
+# Esses pedidos entram numa fila e o laço principal executa logo em seguida.
+_fila_principal, _na_fila = [], set()
+
+
+def precisa_linha_principal(c, d):
+    return c["action"] == "screenshot" and d and d["kind"] in ("tv", "pc") \
+        and threading.current_thread() is not threading.main_thread()
+
+
 def run_commands(devs_all, recarregar):
-    global _ultimo_controle
     pend = rest("GET", "commands?status=eq.pending&select=id,device_id,action,payload,created_by&order=created_at&limit=20") or []
     if not pend:
         return devs_all
@@ -1183,44 +1192,63 @@ def run_commands(devs_all, recarregar):
         by_id = {d["id"]: d for d in devs_all}
     for c in pend:
         d = by_id.get(c["device_id"])
-        try:
-            if not d:
-                raise RuntimeError("Equipamento não encontrado.")
-            if not d["enabled"]:
-                raise RuntimeError("Equipamento desabilitado.")
-            if c["action"] == "check":
-                res = "Conexão OK." if check(d) else "Sem conexão."
-            elif c["action"] == "open_tv":
-                res = abrir_tv(d)
-            elif c["action"] == "tv_on":
-                res = ligar_tv(d)
-            elif c["action"] == "tv_off":
-                res = desligar_tv(d)
-            elif c["action"] == "set_ref":
-                res = marcar_referencia(d)
-            elif c["action"] == "clear_ref":
-                rest("PATCH", f"devices?id=eq.{d['id']}", json={"ref_hash": None, "screen_ok": None})
-                d.update(ref_hash=None, screen_ok=None)
-                res = "Tela de referência removida."
-            elif c["action"] in ("click", "type", "key"):
-                _ultimo_controle = time.time()
-                res = controlar(d, c["action"], c.get("payload"))
-                _registrar_sucesso(d)
-                evento(d, "action", f"Controle remoto{' por ' + quem(c) if quem(c) else ''}", repetir_apos=600)
-            else:
-                res = shot(d)
-                _registrar_sucesso(d)
-            rest("PATCH", f"commands?id=eq.{c['id']}", json={"status": "done", "result": str(res)[:300]})
-            log(f"[{d['name']}] {c['action']}: {res}")
-            if c["action"] in ACOES:
-                evento(d, "action", ACOES[c["action"]] + (f" (por {quem(c)})" if quem(c) else ""))
-        except Exception as e:
-            msg = str(e) or type(e).__name__
-            rest("PATCH", f"commands?id=eq.{c['id']}", json={"status": "error", "result": msg[:300]})
-            log(f"[{d['name'] if d else c['device_id']}] {c['action']} falhou: {msg}")
-            if d and c["action"] in ACOES:
-                evento(d, "error", f"{ACOES[c['action']]}, mas falhou: {msg}")
+        if precisa_linha_principal(c, d):
+            if c["id"] not in _na_fila:
+                _na_fila.add(c["id"])
+                _fila_principal.append((c, d))
+            continue
+        executar_comando(c, d)
     return devs_all
+
+
+def executar_fila_principal():
+    while _fila_principal:
+        c, d = _fila_principal.pop(0)
+        try:
+            executar_comando(c, d)
+        finally:
+            _na_fila.discard(c["id"])
+
+
+def executar_comando(c, d):
+    global _ultimo_controle
+    try:
+        if not d:
+            raise RuntimeError("Painel não encontrado.")
+        if not d["enabled"]:
+            raise RuntimeError("Painel desabilitado.")
+        if c["action"] == "check":
+            res = "Conexão OK." if check(d) else "Sem conexão."
+        elif c["action"] == "open_tv":
+            res = abrir_tv(d)
+        elif c["action"] == "tv_on":
+            res = ligar_tv(d)
+        elif c["action"] == "tv_off":
+            res = desligar_tv(d)
+        elif c["action"] == "set_ref":
+            res = marcar_referencia(d)
+        elif c["action"] == "clear_ref":
+            rest("PATCH", f"devices?id=eq.{d['id']}", json={"ref_hash": None, "screen_ok": None})
+            d.update(ref_hash=None, screen_ok=None)
+            res = "Tela de referência removida."
+        elif c["action"] in ("click", "type", "key"):
+            _ultimo_controle = time.time()
+            res = controlar(d, c["action"], c.get("payload"))
+            _registrar_sucesso(d)
+            evento(d, "action", f"Controle remoto{' por ' + quem(c) if quem(c) else ''}", repetir_apos=600)
+        else:
+            res = shot(d)
+            _registrar_sucesso(d)
+        rest("PATCH", f"commands?id=eq.{c['id']}", json={"status": "done", "result": str(res)[:300]})
+        log(f"[{d['name']}] {c['action']}: {res}")
+        if c["action"] in ACOES:
+            evento(d, "action", ACOES[c["action"]] + (f" (por {quem(c)})" if quem(c) else ""))
+    except Exception as e:
+        msg = str(e) or type(e).__name__
+        rest("PATCH", f"commands?id=eq.{c['id']}", json={"status": "error", "result": msg[:300]})
+        log(f"[{d['name'] if d else c['device_id']}] {c['action']} falhou: {msg}")
+        if d and c["action"] in ACOES:
+            evento(d, "error", f"{ACOES[c['action']]}, mas falhou: {msg}")
 
 
 def limpar_comandos_antigos():
@@ -1405,6 +1433,12 @@ def main():
                     manter_acordado(devs)
                 except Exception:
                     pass
+
+            # 1a) prévias pedidas pela central (precisam desta linha principal)
+            try:
+                executar_fila_principal()
+            except Exception as e:
+                log(f"Prévia pedida pela central: {e}")
 
             # 1b3) correção automática da tela
             try:
