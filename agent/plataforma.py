@@ -120,8 +120,8 @@ class Plataforma:
             return False  # não pediu login
         login = login or cofre.login_plataforma(url_destino) or cofre.login_plataforma(page.url)
         if not login:
-            raise RuntimeError("A plataforma pediu login, mas o cofre não tem usuário e senha dela. "
-                               "Abra GERENCIAR_SENHAS.bat › opção 2.")
+            raise RuntimeError("A página pediu login, mas não há usuário e senha para ela. Na central: Editar este "
+                               "painel › Login da plataforma só para este painel (ou Conta › Login padrão da plataforma).")
         senha = fr.locator(SEL_SENHA).locator("visible=true").first
         if os.environ.get("PLATAFORMA_SEL_USUARIO"):
             usuario = fr.locator(SEL_USUARIO).locator("visible=true")
@@ -143,8 +143,8 @@ class Plataforma:
             pass
         self._assentar(page, 1.5)
         if self._quadro_de_login(page):
-            raise RuntimeError("A plataforma recusou o login (a tela de login continua aberta). "
-                               "Confira usuário e senha no GERENCIAR_SENHAS.bat ou os seletores PLATAFORMA_SEL_* no .env.")
+            raise RuntimeError("A página recusou o login (a tela de login continua aberta). Se esta página usa outro "
+                               "usuário, cadastre em Editar este painel › Login da plataforma só para este painel.")
         return True
 
     # ---------- prévia ----------

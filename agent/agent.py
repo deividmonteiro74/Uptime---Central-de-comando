@@ -1138,7 +1138,7 @@ def processar_caixa(k, devs_all):
 
 
 def sincronizar_indicadores(devs_all):
-    """Mostra na central se cada equipamento tem senha no cofre (inclusive as guardadas pelo GERENCIAR_SENHAS)."""
+    """Mostra na central se cada equipamento tem senha no cofre (inclusive as guardadas direto no PC)."""
     for x in devs_all:
         tem_vnc = bool(cofre.senha_vnc(x["name"], x["id"])) if x["kind"] == "vnc" else False
         d = cofre.ler()
