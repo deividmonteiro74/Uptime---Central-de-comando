@@ -415,7 +415,7 @@ details.fgroup.flat{padding-top:14px}
     <dt>Conexão</dt><dd><i class="lamp" id="rdTlsLamp"></i><span id="rdTls"></span></dd>
     <dt>Seu aparelho</dt><dd><span id="rdDev"></span></dd>
   </dl>
-  <div class="credit">Criado por Deivid M. Monteiro · versão 6.1</div>
+  <div class="credit">Criado por Deivid M. Monteiro · versão 6.2</div>
 </div>
 
 <!-- ============================ CENTRAL ============================ -->
@@ -658,10 +658,10 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "6.1 (01/12)";
+const VERSAO = "6.2 (01/12)";
 const CFG = window.UPTIME_CONFIG || {};
-const SUPABASE_URL = CFG.url || "https://bafcsrbxzaqtmaztshet.supabase.co";
-const SUPABASE_ANON_KEY = CFG.key || "sb_publishable_No979DjOhHJXNfkLZm7VSQ_gc8Ji1xI";
+const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
+const SUPABASE_ANON_KEY = CFG.key || "COLE_AQUI_A_PUBLISHABLE_KEY";
 
 const configured = /^https:\/\//.test(SUPABASE_URL) && !/^COLE_AQUI/.test(SUPABASE_ANON_KEY);
 const sb = supabase.createClient(configured ? SUPABASE_URL : "https://exemplo.supabase.co", SUPABASE_ANON_KEY);
@@ -981,7 +981,8 @@ function renderWall(){
     const glass = el.querySelector(".glass"), img = glass.querySelector("img");
     if (mini && img.getAttribute("src") !== mini) { img.src = mini; img.alt = `Tela de ${d.name}`; }
     glass.classList.toggle("has", !!mini && d.enabled);
-    glass.classList.toggle("wide", d.monitors === 2);
+    glass.classList.toggle("wide", duplo(d.id));
+    img.onload = () => { if (!aspecto[d.id] && img.naturalWidth) { aspecto[d.id] = img.naturalWidth / img.naturalHeight; glass.classList.toggle("wide", duplo(d.id)); } };
     el.querySelector(".msg").innerHTML = screenMsg(d, st);
     return el;
   });
@@ -1066,8 +1067,9 @@ function renderPanel(){
   const [st, label] = stateOf(d), tv = d.kind === "tv", pc = d.kind === "pc", c = urlCache[d.id];
   const big = c && (c.full || c.thumb);
   $("#pv").innerHTML = big && d.enabled ? `<img src="${esc(big)}" class="mon-${monOf(d.id)}" alt="Tela de ${esc(d.name)}" data-act="zoom" data-id="${d.id}">` : `<div class="msg">${screenMsg(d, st)}</div>`;
-  $("#pMon").hidden = d.monitors !== 2 || !big;
+  $("#pMon").hidden = !duplo(d.id) || !big;
   $$("#pMon [data-mon]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mon === monOf(d.id))));
+  const pimg = $("#pv img"); if (pimg) { pimg.onload = () => medirAspecto(d.id, pimg); if (pimg.complete) medirAspecto(d.id, pimg); }
   $("#pLamp").className = `lamp ${st}`; $("#pName").textContent = d.name;
   $("#pState").className = `p-state st-${st}`; $("#pState").textContent = label;
   const facts = [
@@ -1100,7 +1102,9 @@ function renderPanel(){
     : `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar tela</button>${isAdmin() && d.enabled ? `<button class="btn" data-act="control" data-id="${id}">Controlar</button>` : ""}<button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`;
   if (isAdmin() && d.enabled && (tv || d.tv_address)) $("#pMain").insertAdjacentHTML("beforeend",
     tvOff(d) || (tv && d.status === "offline") ? `<button class="btn" data-act="tv_on" data-id="${id}">Ligar TV</button>` : `<button class="btn" data-act="tv_off" data-id="${id}">Desligar TV</button>`);
-  const nota = tv ? "A prévia é a página que esta TV deve mostrar, aberta no PC da empresa."
+  const soUm = d.kind === "vnc" && d.monitors === 2 && aspecto[d.id] && aspecto[d.id] <= 2.4;
+  const nota = soUm ? "Este computador tem 2 monitores, mas o VNC dele está mandando só o principal. No UltraVNC desse computador, ative o segundo monitor (veja o README: Segundo monitor)."
+    : tv ? "A prévia é a página que esta TV deve mostrar, aberta no PC da empresa."
     : pc && d.monitor_url ? "A prévia é a página deste painel, aberta no PC da empresa. Para ver a tela real do computador, cadastre a senha do VNC." : "";
   $("#pNote").hidden = !nota; $("#pNote").textContent = nota;
   renderLive();
@@ -1278,8 +1282,16 @@ function novoEvento(p){
 let ctrlId = null, ctrlBusy = false, ctrlClick = "1", ctrlDotT = null;
 function ctrlStatus(t, busy){ const e = $("#ctrlSt"); e.textContent = t; e.classList.toggle("busy", !!busy); $("#ctrlView").classList.toggle("busy", !!busy); }
 // Dois monitores: o VNC entrega a área de trabalho inteira; a central mostra a metade escolhida.
-const monSel = {};
-const monOf = id => { const d = devices.find(x => x.id === id); return d && d.monitors === 2 ? (monSel[id] || "1") : "a"; };
+// A imagem é larga (2 monitores lado a lado) quando a largura passa de 2,4 vezes a altura.
+const monSel = {}, aspecto = {};
+const duplo = id => { const d = devices.find(x => x.id === id); return aspecto[id] ? aspecto[id] > 2.4 : !!(d && d.monitors === 2); };
+const monOf = id => duplo(id) ? (monSel[id] || "1") : "a";
+function medirAspecto(id, img){
+  if (!img.naturalWidth) return;
+  const a = img.naturalWidth / img.naturalHeight, antes = duplo(id);
+  aspecto[id] = a;
+  if (antes !== duplo(id)) { renderPanel(); drawCtrl(); updateCtrl(); }
+}
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-mon]"); if (!b) return;
   const id = b.closest("#ctrlMon") ? ctrlId : selId; if (!id) return;
@@ -1287,7 +1299,7 @@ document.addEventListener("click", e => {
 });
 // A tela do Controlar: chega pelo tempo real (Realtime) ou, se ele não estiver ligado, pelo Storage.
 const ctrlSrc = new Image(); let ctrlSrcUrl = null, rtAt = 0, rtChan = null;
-ctrlSrc.onload = drawCtrl;
+ctrlSrc.onload = () => { if (ctrlId) medirAspecto(ctrlId, ctrlSrc); drawCtrl(); };
 function drawCtrl(){
   if (!ctrlId || !ctrlSrc.naturalWidth) return;
   const cv = $("#ctrlImg"), m = monOf(ctrlId), W = ctrlSrc.naturalWidth, H = ctrlSrc.naturalHeight;
@@ -1310,6 +1322,11 @@ async function ligarTempoReal(id){
       if (ctrlId !== id || !payload || !payload.img) return;
       rtAt = Date.now(); setCtrlSrc("data:image/jpeg;base64," + payload.img); renderRt();
       if (!ctrlBusy) ctrlStatus(`Tela de ${new Date().toLocaleTimeString("pt-BR")}`);
+    })
+    .on("broadcast", { event: "same" }, () => {  // a tela não mudou: só atualiza o horário
+      if (ctrlId !== id || !ctrlSrcUrl) return;
+      rtAt = Date.now(); renderRt();
+      if (!ctrlBusy) ctrlStatus(`Tela de ${new Date().toLocaleTimeString("pt-BR")}`);
     }).subscribe();
 }
 function desligarTempoReal(){ if (rtChan) { sb.removeChannel(rtChan); rtChan = null; } rtAt = 0; }
@@ -1319,7 +1336,7 @@ function updateCtrl(){
   const d = devices.find(x => x.id === ctrlId), c = urlCache[ctrlId];
   if (!d) return;
   $("#ctrlName").textContent = `Controlar ${d.name}`;
-  $("#ctrlMon").hidden = d.monitors !== 2;
+  $("#ctrlMon").hidden = !duplo(ctrlId);
   $$("#ctrlMon [data-mon]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mon === monOf(ctrlId))));
   const src = c && (c.full || c.thumb);
   if (Date.now() - rtAt > 10000) setCtrlSrc(src);  // sem tempo real: usa a imagem do Storage
