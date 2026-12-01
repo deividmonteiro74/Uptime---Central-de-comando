@@ -411,7 +411,7 @@ details.fgroup.flat{padding-top:14px}
     <dt>Conexão</dt><dd><i class="lamp" id="rdTlsLamp"></i><span id="rdTls"></span></dd>
     <dt>Seu aparelho</dt><dd><span id="rdDev"></span></dd>
   </dl>
-  <div class="credit">Criado por Deivid M. Monteiro</div>
+  <div class="credit">Criado por Deivid M. Monteiro · versão 6.1</div>
 </div>
 
 <!-- ============================ CENTRAL ============================ -->
@@ -653,6 +653,7 @@ details.fgroup.flat{padding-top:14px}
 // Cole aqui os dados do seu projeto (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
+const VERSAO = "6.1 (01/12)";
 const SUPABASE_URL = "https://bafcsrbxzaqtmaztshet.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_No979DjOhHJXNfkLZm7VSQ_gc8Ji1xI";
 
@@ -1657,7 +1658,7 @@ async function start(user){
   me = data || { id: user.id, email: user.email, role: "operator" };
   Net.stop(); clearInterval(clockT);
   $("#room").hidden = true; $("#app").hidden = false;
-  $("#meTxt").textContent = `${me.email}, ${isAdmin() ? "administrador" : "operador"}`;
+  $("#meTxt").textContent = `${me.email}, ${isAdmin() ? "administrador" : "operador"}. Central versão ${VERSAO}.`;
   $("#btnNew").hidden = $("#btnUsers").hidden = $("#btnLoginDef").hidden = !isAdmin();
   let v = "wall"; try { v = localStorage.getItem("uptime_view") || "wall"; } catch (e) {}
   view = v; $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
