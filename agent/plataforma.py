@@ -33,7 +33,9 @@ SEL_BOTAO = os.environ.get("PLATAFORMA_SEL_BOTAO") or (
     "button[type=submit], input[type=submit], button:has-text('Entrar'), button:has-text('Acessar'), "
     "button:has-text('Login'), button:has-text('Sign in'), button:has-text('Log in')")
 LOGIN_URL = os.environ.get("PLATAFORMA_LOGIN_URL", "").strip()
-ESPERA = float(os.environ.get("PREVIEW_WAIT", 6))  # segundos para a página desenhar os gráficos
+_esp = (os.environ.get("PREVIEW_WAIT") or "").strip()
+# segundos para a página desenhar os gráficos depois de carregar; o 6 antigo (do .env.example) vira 3
+ESPERA = 3.0 if _esp in ("", "6", "6.0") else float(_esp)
 LARGURA, ALTURA = 1920, 1080
 
 _JS_MARCAR_USUARIO = """(selSenha) => {
@@ -104,9 +106,10 @@ class Plataforma:
     @staticmethod
     def _assentar(page, extra=0.0):
         try:
-            page.wait_for_load_state("networkidle", timeout=12000)
+            # painéis que atualizam o tempo todo nunca ficam "parados": espera no máximo 5 s
+            page.wait_for_load_state("networkidle", timeout=5000)
         except Exception:
-            pass  # painéis com atualização contínua nunca ficam "parados"; tudo bem
+            pass
         if extra:
             page.wait_for_timeout(int(extra * 1000))
 

@@ -237,19 +237,38 @@ def por_que_nao_ligou(host, marca, mac):
     return f"Confira na TV se a opção {opcao} está ativada e se ela está na tomada."
 
 
+def _esperar_desligar(host, marca, segundos):
+    fim = time.time() + segundos
+    while time.time() < fim:
+        time.sleep(2)
+        if estado(host, marca)[0] != "on":
+            return True
+    return False
+
+
 def desligar(host, marca, porta=None):
+    """Desliga e confere. A Samsung usa o mesmo botão para ligar e desligar, então só aperta de novo
+    se, depois de 20 s, a TV ainda disser que está ligada."""
     if not host:
         raise RuntimeError("A TV está sem IP cadastrado.")
     if estado(host, marca)[0] != "on":  # o botão da Samsung liga e desliga: não apertar com a TV apagada
         return "A TV já está desligada."
     if marca == "samsung":
         _samsung_tecla(host, "KEY_POWER", porta)
-        return "TV Samsung desligada."
+        if _esperar_desligar(host, marca, 20):
+            return "TV Samsung desligada."
+        _samsung_tecla(host, "KEY_POWER", porta)
+        if _esperar_desligar(host, marca, 15):
+            return "TV Samsung desligada (precisou de uma segunda tentativa)."
+        raise RuntimeError("A TV recebeu o comando duas vezes e continua ligada. Confira se ela está "
+                           "respondendo ao controle remoto.")
     if marca == "lg":
         with _lg_cliente(host) as cliente:
             from pywebostv.controls import SystemControl
             SystemControl(cliente).power_off()
-        return "TV LG desligada."
+        if _esperar_desligar(host, marca, 20):
+            return "TV LG desligada."
+        raise RuntimeError("A TV LG recebeu o comando e continua ligada.")
     raise RuntimeError("Para desligar pela central, escolha a marca da TV (Samsung ou LG) em Editar.")
 
 
@@ -280,12 +299,13 @@ def _navegador_samsung(host):
 
 
 def _navegador_visivel(host):
-    """True se o navegador está na tela, False se não está, None se a TV não informa."""
-    app = _navegador_samsung(host)
-    if not app:
+    """True se algum navegador está na tela, False se a TV responde e nenhum está, None se a TV não informa.
+    Confere os dois navegadores: em algumas TVs o antigo ainda responde, mas quem abre a página é o novo."""
+    respostas = [_info_app(host, app) for app in NAVEGADORES_SAMSUNG]
+    validas = [j for j in respostas if j is not None]
+    if not validas:
         return None
-    j = _info_app(host, app)
-    return None if j is None else bool(j.get("visible"))
+    return any(bool(j.get("visible")) for j in validas)
 
 
 def _esperar_navegador(host, segundos=10):
@@ -326,7 +346,7 @@ def _samsung(host, url, porta=None):
     """Abre a página no navegador da TV e confere se ele apareceu na tela."""
     app = _navegador_samsung(host)
     tentativas = []
-    for a in ([app] if app else NAVEGADORES_SAMSUNG):
+    for a in ([app] + [x for x in NAVEGADORES_SAMSUNG if x != app]) if app else NAVEGADORES_SAMSUNG:
         principal = "NATIVE_LAUNCH" if a == "org.tizen.browser" else "DEEP_LINK"
         outro = "DEEP_LINK" if principal == "NATIVE_LAUNCH" else "NATIVE_LAUNCH"
         tentativas += [(a, principal), (a, outro)]

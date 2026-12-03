@@ -216,6 +216,24 @@ def verificar(d):
     return ok, res
 
 
+_pendente = {}  # mudança para pior ainda não confirmada: chave -> (valor, quantas vezes seguidas)
+
+
+def confirmar_queda(chave, valor, atual, vezes=2):
+    """Só aceita uma piora (caiu, TV sumiu da rede) depois de vê-la `vezes` testes seguidos.
+    Um tropeço do Wi-Fi ou um ping perdido não vira alerta. A melhora vale na hora."""
+    if valor == atual or atual is None:
+        _pendente.pop(chave, None)
+        return valor, False
+    v, n = _pendente.get(chave, (None, 0))
+    n = n + 1 if v == valor else 1
+    if n >= vezes:
+        _pendente.pop(chave, None)
+        return valor, False
+    _pendente[chave] = (valor, n)
+    return atual, True  # ainda não confirmou: mantém o estado anterior e testa de novo logo
+
+
 TEXTO_TV = {"on": "ligada", "standby": "desligada (em espera)", "off": "desligada ou fora da rede"}
 
 
@@ -407,7 +425,7 @@ def capturar(c, d):
         if veio:
             if not ja:
                 _preto_incremental.add(d["id"])
-                evento(d, "screen_change", "A tela vinha preta; o agente passou a pedir a imagem do jeito que este VNC precisa",
+                evento(d, "screen_change", "A tela vinha preta; o agente passou a pedir só as partes que mudam, como faz o visualizador do VNC",
                        repetir_apos=3600)
             return
     if time.time() - _acordou.get(d["id"], 0) <= 20:
@@ -898,17 +916,37 @@ def insistir_ligar(d):
     th.start()
 
 
+def dev_vivo(d):
+    """O registro do painel que o laço principal usa (para a central e o laço verem a mesma situação)."""
+    for x in _compart.get("devs_all") or []:
+        if x["id"] == d["id"]:
+            return x
+    return d
+
+
+def avisar_tv(d, campo, st, mac=None):
+    """Grava na hora a situação nova da TV, sem esperar o próximo teste (a central muda em 1 a 2 s)."""
+    try:
+        registrar_tv(dev_vivo(d), campo, st, mac)
+    except Exception as e:
+        log(f"[{d['name']}] não consegui gravar a situação da TV: {e}")
+
+
 def _insistir(d):
+    """Depois do sinal de ligar: confere aos 3, 6 e 10 s e depois a cada 10 s. Nos primeiros 30 s repete o
+    sinal a cada conferida (a placa Wi-Fi da TV às vezes perde os primeiros pacotes)."""
     inicio, faltam = time.time(), [a for a in tvs.alvos(d)]
+    esperas = iter([3, 3, 4])
     while faltam and time.time() - inicio < INSISTIR_POR:
-        time.sleep(10)
+        time.sleep(next(esperas, 10))
         resto = []
         for campo, host, marca, mac, porta in faltam:
             try:
                 st, m = tvs.estado(host, marca)
-                if st == "on":
-                    continue
                 mac = mac or m
+                if st == "on":
+                    avisar_tv(d, campo, "on", m)
+                    continue
                 resto.append((campo, host, marca, mac, porta))
                 if mac:
                     tvs.ligar(host, marca, mac, st)
@@ -934,6 +972,11 @@ def desligar_tv(d):
     for campo, host, marca, _, porta in lista:
         try:
             res = tvs.desligar(host, marca, porta)
+            if "já está" not in res:
+                try:
+                    avisar_tv(d, campo, tvs.estado(host, marca)[0])
+                except Exception:
+                    pass
         except Exception as e:
             if len(lista) == 1:
                 raise
@@ -1037,6 +1080,9 @@ def atualizar_agente():
 _reaberta = {}  # id -> hora da última reabertura automática
 
 
+_sem_confianca, _tentativas_pag = {}, {}
+
+
 def conferir_pagina_tv(d):
     """Para a Smart TV, screen_ok indica se o navegador com a página está na tela (null = a TV não informa).
     Com "Abrir a página sozinho" marcado, reabre a página quando a TV sai dela (no máximo a cada 5 min)."""
@@ -1044,6 +1090,15 @@ def conferir_pagina_tv(d):
     if d["kind"] != "tv" or "screen_ok" not in d:
         return
     novo = None if (app is None or d.get("tv_status") != "on") else (app == "browser")
+    if time.time() < _sem_confianca.get(d["id"], 0):
+        novo = None  # esta TV diz que a página não está na tela mesmo logo depois de abri-la: não acusa
+    if novo is False and d.get("screen_ok") is not False:
+        # só acusa depois de ver duas vezes seguidas (dá tempo de a página abrir quando a TV acaba de ligar)
+        _, ainda = confirmar_queda((d["id"], "pagina"), False, True)
+        if ainda:
+            novo = d.get("screen_ok")
+    elif novo is not False:
+        _pendente.pop((d["id"], "pagina"), None)
     if novo != d.get("screen_ok"):
         if novo is False:
             evento(d, "screen_odd", "A TV saiu da página do painel (outro app ou entrada HDMI na tela)")
@@ -1053,6 +1108,17 @@ def conferir_pagina_tv(d):
         rest("PATCH", f"devices?id=eq.{d['id']}", json={"screen_ok": novo})
     if novo is False and d.get("auto_open") and time.time() - _reaberta.get(d["id"], 0) > 300:
         _reaberta[d["id"]] = time.time()
+        _tentativas_pag.setdefault(d["id"], []).append(time.time())
+        recentes = [x for x in _tentativas_pag[d["id"]] if time.time() - x < 1200]
+        _tentativas_pag[d["id"]] = recentes
+        if len(recentes) >= 3:  # reabriu 3 vezes em 20 min e a TV continua dizendo que saiu: ela não informa direito
+            _sem_confianca[d["id"]] = time.time() + 6 * 3600
+            _tentativas_pag.pop(d["id"], None)
+            d["screen_ok"] = None
+            rest("PATCH", f"devices?id=eq.{d['id']}", json={"screen_ok": None})
+            evento(d, "action", "A TV continua dizendo que saiu da página mesmo logo depois de a página ser aberta. "
+                                "A central vai parar de acusar \"TV fora da página\" para ela pelas próximas 6 horas.")
+            return
         try:
             abrir_tv(d)
             evento(d, "action", "Correção automática: reabriu a página na TV")
@@ -1150,7 +1216,8 @@ def horario_automatico(devs):
                     try:
                         res = (ligar_tv if acao == "on" else desligar_tv)(d)
                         if "já está" not in res:
-                            evento(d, "action", f"TV {'ligada' if acao == 'on' else 'desligada'} pelo horário automático")
+                            evento(d, "action", "Horário automático mandou ligar a TV" if acao == "on"
+                                   else "TV desligada pelo horário automático")
                         if acao == "on":
                             _religar[d["id"]] = [1, time.time() + 120]
                         else:
@@ -1495,10 +1562,20 @@ def main():
             so_vivo = []
             for d, (ok, tvres) in zip(vencidos, list(pool.map(verificar, vencidos))):
                 last_check[d["id"]] = t
+                duvida = False
+                if not ok and status_ant.get(d["id"]) is not False:
+                    ok, duvida = confirmar_queda((d["id"], "pc"), False, status_ant.get(d["id"]))
                 novo = "online" if ok else "offline"
                 tv_antes = d.get("tv_status")
                 for campo, tv_st, tv_mac in tvres:
+                    if tv_st == "off" and d.get(f"tv{campo}_status") == "on":
+                        tv_st, dv = confirmar_queda((d["id"], "tv" + campo), "off", "on")
+                        duvida = duvida or dv
+                    else:
+                        _pendente.pop((d["id"], "tv" + campo), None)
                     registrar_tv(d, campo, tv_st, tv_mac)
+                if duvida:
+                    last_check[d["id"]] = t - CHECK_EVERY + 6  # confere de novo em 6 s
                 try:
                     conferir_pagina_tv(d)
                 except Exception as e:
