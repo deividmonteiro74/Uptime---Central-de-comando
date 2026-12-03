@@ -63,7 +63,20 @@ TRANSMISSAO = os.environ.get("TRANSMISSAO", "1") != "0"           # Controlar: t
 AUTO_OPEN_DELAY = int(os.environ.get("AUTO_OPEN_DELAY", 25))  # espera a TV terminar de ligar antes de abrir a página
 # Chave nova (sb_secret_...) vai só no cabeçalho "apikey"; a antiga (service_role, eyJ...) também no Authorization.
 H = {"apikey": KEY, **({"Authorization": f"Bearer {KEY}"} if KEY.startswith("eyJ") else {})}
-TMP = os.path.join(HERE, "tmp_shot.png")
+TEMP = os.path.join(HERE, "temp")  # imagens de trabalho (só a última tela de cada painel; apagadas ao iniciar)
+os.makedirs(TEMP, exist_ok=True)
+TMP = os.path.join(TEMP, "tela.png")
+
+
+def limpar_temporarios():
+    """Apaga as imagens de trabalho: a pasta temp e os arquivos soltos das versões antigas (tmp_shot, tmp_rt_*)."""
+    import glob
+    for f in glob.glob(os.path.join(TEMP, "*")) + glob.glob(os.path.join(HERE, "tmp_rt_*")) + \
+            glob.glob(os.path.join(HERE, "tmp_shot*")):
+        try:
+            os.remove(f)
+        except OSError:
+            pass
 
 _plataforma = None
 # Falhas de captura: o agente espera cada vez mais antes de tentar de novo sozinho
@@ -570,7 +583,7 @@ class Transmissao(threading.Thread):
     def __init__(self, d):
         super().__init__(daemon=True)
         self.d, self.parar, self.falhou, self.ativa_em = dict(d), False, None, time.time()
-        self.arq = os.path.join(HERE, f"tmp_rt_{d['id'][:8]}.bmp")  # BMP: grava e lê bem mais rápido que PNG
+        self.arq = os.path.join(TEMP, f"ao_vivo_{d['id'][:8]}.bmp")  # BMP: grava e lê bem mais rápido que PNG
         self.ultima, self.inteira_em = None, 0
 
     def run(self):
@@ -608,6 +621,10 @@ class Transmissao(threading.Thread):
                 c.timeout = 5
                 c.disconnect()
             except Exception:
+                pass
+            try:
+                os.remove(self.arq)  # a última tela não fica guardada depois do controle
+            except OSError:
                 pass
 
     def enviar(self, primeira=False):
@@ -1389,6 +1406,7 @@ def main():
         print("O agente já está rodando neste PC (talvez minimizado na barra de tarefas). Esta janela pode ser fechada.")
         raise SystemExit(3)
     log("Agente Uptime iniciado. Ctrl+C para parar.")
+    limpar_temporarios()
     try:
         n = cofre.importar_legado()
         if n:
