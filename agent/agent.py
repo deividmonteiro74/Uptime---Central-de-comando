@@ -40,10 +40,19 @@ try:
 except KeyError as e:
     raise SystemExit(f"Falta {e} no arquivo .env (copie o .env.example para .env e preencha).")
 # Intervalos pensados para caber com folga no plano grátis do Supabase (5 GB de tráfego por mês)
-CHECK_EVERY = int(os.environ.get("CHECK_INTERVAL", 30))        # testar a conexão de cada painel
-SHOT_EVERY = int(os.environ.get("SHOT_INTERVAL", 90))          # capturar a tela dos VNC
+def _intervalo(nome, novo, antigo):
+    """Lê o intervalo do .env; o valor padrão antigo (copiado do .env.example) passa a valer o novo, mais rápido."""
+    v = (os.environ.get(nome) or "").strip()
+    try:
+        return novo if not v or float(v) == antigo else float(v)
+    except ValueError:
+        return novo
+
+
+CHECK_EVERY = int(_intervalo("CHECK_INTERVAL", 20, 30))        # testar a conexão de cada painel
+SHOT_EVERY = int(_intervalo("SHOT_INTERVAL", 30, 90))          # capturar a tela dos VNC
 PREVIEW_EVERY = int(os.environ.get("PREVIEW_INTERVAL", 180))   # prévia das TVs
-COMMAND_EVERY = float(os.environ.get("COMMAND_INTERVAL", 4))   # procurar comandos da central
+COMMAND_EVERY = float(_intervalo("COMMAND_INTERVAL", 2, 4))   # procurar comandos da central
 DEVICES_EVERY = int(os.environ.get("DEVICES_INTERVAL", 60))    # reler a lista de painéis
 HEARTBEAT_EVERY = int(os.environ.get("HEARTBEAT_INTERVAL", 90))  # avisar "agente vivo" mesmo sem mudança
 LIVE_EVERY = float(os.environ.get("LIVE_INTERVAL", 3))          # modo ao vivo: imagem nova a cada N s
@@ -184,7 +193,8 @@ def verificar(d):
             except Exception:
                 st, mac_novo = "off", None
             if st != "off" and not mac_novo and not mac:
-                mac_novo = tvs.mac_do_ip(host)
+                mac_novo = (tvs.mac_lg(host) if marca == "lg" else None) or \
+                    (tvs.mac_do_ip(host) if tvs.mesma_rede(host) else None)  # ARP só vale na mesma rede
             res.append((campo, st, mac_novo))
             if d["kind"] == "tv" and d.get("monitor_url") and st == "on" and hasattr(tvs, "app_na_frente"):
                 d["_app"] = tvs.app_na_frente(host, marca)  # o navegador com a página está na tela?
@@ -818,6 +828,7 @@ def controlar(d, acao, p):
 
 
 _ultimo_controle = 0.0
+_olhando = {"t": 0.0}  # última vez que alguém estava com a central aberta olhando um painel
 
 
 def shot(d):
@@ -837,7 +848,7 @@ def ligar_tv(d):
     partes = []
     for campo, host, marca, mac, _ in lista:
         if not mac:
-            mac = tvs.mac_do_ip(host)
+            mac = (tvs.mac_lg(host) if marca == "lg" else None) or (tvs.mac_do_ip(host) if tvs.mesma_rede(host) else None)
             if mac:
                 rest("PATCH", f"devices?id=eq.{d['id']}", json={f"tv{campo}_mac": mac})
                 d[f"tv{campo}_mac"] = mac
@@ -850,8 +861,52 @@ def ligar_tv(d):
                 raise
             res = f"não deu certo ({e})"
         partes.append(res if len(lista) == 1 else f"{nome_tv(d, campo)}: {res}")
-    fim = "" if all(p.endswith("já está ligada.") for p in partes) else " Em até 1 minuto a central mostra se ligou."
-    return " ".join(partes) + fim
+    if all(p.endswith("já está ligada.") for p in partes):
+        return " ".join(partes)
+    insistir_ligar(d)
+    return " ".join(partes) + " O agente continua tentando por até 3 minutos e avisa no histórico se ela não ligar."
+
+
+_insistindo = {}  # id do painel -> thread que está insistindo para a TV ligar
+INSISTIR_POR = int(os.environ.get("INSISTIR_POR", 180))  # segundos tentando ligar a TV
+
+
+def insistir_ligar(d):
+    """Continua mandando o sinal de ligar (a cada 10 s) até a TV ligar ou o tempo acabar, sem travar o agente."""
+    th = _insistindo.get(d["id"])
+    if th and th.is_alive():
+        return
+    th = threading.Thread(target=_insistir, args=(dict(d),), daemon=True)
+    _insistindo[d["id"]] = th
+    th.start()
+
+
+def _insistir(d):
+    inicio, faltam = time.time(), [a for a in tvs.alvos(d)]
+    while faltam and time.time() - inicio < INSISTIR_POR:
+        time.sleep(10)
+        resto = []
+        for campo, host, marca, mac, porta in faltam:
+            try:
+                st, m = tvs.estado(host, marca)
+                if st == "on":
+                    continue
+                mac = mac or m
+                resto.append((campo, host, marca, mac, porta))
+                if mac:
+                    tvs.ligar(host, marca, mac, st)
+            except Exception as e:
+                log(f"[{d['name']}] insistindo para ligar {nome_tv(d, campo)}: {e}")
+        faltam = resto
+    if not faltam:
+        log(f"[{d['name']}] TV ligou ({int(time.time() - inicio)} s).")
+        return
+    for campo, host, marca, mac, _ in faltam:
+        try:
+            evento(d, "error", f"{nome_tv(d, campo)} não ligou depois de {INSISTIR_POR // 60} minutos tentando. "
+                               + tvs.por_que_nao_ligou(host, marca, mac), repetir_apos=600)
+        except Exception:
+            pass
 
 
 def desligar_tv(d):
@@ -1224,7 +1279,8 @@ def laco_comandos():
             log(f"Comandos da central: {e}")
             time.sleep(3)
         rapido = _rapidos or time.time() - _ultimo_controle < 90
-        time.sleep(0.25 if rapido else 1.5)
+        olhando = time.time() - _olhando["t"] < 30
+        time.sleep(0.25 if rapido else 0.5 if olhando else 1.5)
 
 
 # Prévias de página usam o navegador escondido (Playwright), que só pode ser usado pela linha principal do agente.
@@ -1342,7 +1398,6 @@ def main():
     except Exception as e:
         log(f"ATENÇÃO, cofre: {e}")
 
-    global _ultimo_controle
     last_check, last_shot, status_ant, abrir_em, avisou, last_live = {}, {}, {}, {}, {}, {}
     ultima_limpeza = ultima_lista = 0
     devs_all = []
@@ -1461,7 +1516,7 @@ def main():
             _rapidos.clear()
             _rapidos.update(d["id"] for d, rap in vivos if rap)
             if vivos:
-                _ultimo_controle = max(_ultimo_controle, time.time() - 60)  # mantém o laço rápido
+                _olhando["t"] = time.time()  # central aberta: comandos e laço mais rápidos (sem parar as capturas)
             parar_transmissoes(_rapidos)
             for d, rap in vivos[:3]:
                 if rap and TRANSMISSAO and transmissao(d):
@@ -1525,8 +1580,9 @@ def main():
                           or (d["kind"] in ("tv", "pc") and d.get("monitor_url"))]
             candidatos = [d for d in candidatos if t - last_shot.get(d["id"], 0) >= intervalo(d)
                           and t >= _espera_ate.get(d["id"], 0)]
-            if candidatos and time.time() - _ultimo_controle < 90:
-                candidatos = []  # alguém está controlando um PC: sem tarefas demoradas, para responder rápido
+            if candidatos and time.time() - _ultimo_controle < 30:
+                # alguém está mexendo num PC agora: só as capturas rápidas de VNC (sem prévias de página, que demoram)
+                candidatos = [d for d in candidatos if d["kind"] == "vnc" and t - last_shot.get(d["id"], 0) >= 2 * SHOT_EVERY]
             if candidatos:
                 d = min(candidatos, key=lambda x: last_shot.get(x["id"], 0))
                 last_shot[d["id"]] = t
@@ -1557,7 +1613,8 @@ def main():
             traceback.print_exc()
             time.sleep(10)
         # controlando com tempo real: volta rápida; ao vivo ou controle: 1 s; fora disso, o intervalo normal
-        time.sleep(0.2 if _rapidos else 1 if time.time() - _ultimo_controle < 90 else COMMAND_EVERY)
+        time.sleep(0.2 if _rapidos else 0.5 if time.time() - _ultimo_controle < 90 or time.time() - _olhando["t"] < 30
+                   else COMMAND_EVERY)
 
 
 if __name__ == "__main__":

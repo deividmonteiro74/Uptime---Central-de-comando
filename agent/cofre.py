@@ -24,7 +24,7 @@ ENTROPIA = b"uptime-central-cofre-v1"
 def _load_env():
     p = os.path.join(HERE, ".env")
     if os.path.exists(p):
-        for line in open(p, encoding="utf-8"):
+        for line in open(p, encoding="utf-8-sig"):
             if "=" in line and not line.strip().startswith("#"):
                 k, v = line.strip().split("=", 1)
                 os.environ.setdefault(k.strip(), v.strip().strip('"'))

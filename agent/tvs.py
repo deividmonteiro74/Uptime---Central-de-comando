@@ -6,7 +6,7 @@ LG (webOS): protocolo SSAP, porta 3001 (segura) ou 3000.
 Na primeira vez, a TV mostra um aviso pedindo permissão: aceite com o controle
 remoto. A autorização fica guardada na pasta tokens_tv (neste PC) e não é pedida de novo.
 """
-import json, os, re, socket, subprocess
+import json, os, re, socket, subprocess, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOKENS = os.path.join(HERE, "tokens_tv")
@@ -89,6 +89,22 @@ def mac_do_ip(host):
         return None
 
 
+def mac_lg(host):
+    """MAC da LG pela conexão autorizada (funciona mesmo com a TV em outra rede, onde a tabela ARP não ajuda)."""
+    if not os.path.exists(_arquivo_token("lg", host) + ".json"):
+        return None
+    try:
+        from pywebostv.controls import WebOSControlBase
+        with _lg_cliente(host) as c:
+            resp = WebOSControlBase(c).request("ssap://com.webos.service.connectionmanager/getinfo", {},
+                                               block=True, timeout=10)
+        p = (resp or {}).get("payload") or {}
+        mac = (p.get("wifiInfo") or {}).get("macAddress") or (p.get("wiredInfo") or {}).get("macAddress")
+        return mac.lower() if mac else None
+    except Exception:
+        return None
+
+
 def estado(host, marca):
     """Devolve ("on" | "standby" | "off", mac ou None).
     standby = a TV responde na rede, mas a tela está apagada (Samsung 2018 em diante informa isso)."""
@@ -116,15 +132,8 @@ def app_na_frente(host, marca):
     if not host:
         return None
     if marca != "lg":
-        try:
-            import requests
-            r = requests.get(f"http://{host}:8001/api/v2/applications/org.tizen.browser", timeout=3)
-            if r.status_code == 200:
-                j = r.json()
-                return "browser" if j.get("visible") else "other"
-        except Exception:
-            pass
-        return None
+        v = _navegador_visivel(host)
+        return None if v is None else ("browser" if v else "other")
     if not os.path.exists(_arquivo_token("lg", host) + ".json"):
         return None  # nunca autorizada: não fica pedindo autorização na tela da TV
     try:
@@ -166,14 +175,8 @@ def mesma_rede(host):
     return not locais or any(ip.rsplit(".", 1)[0] == faixa for ip in locais)
 
 
-def ligar(host, marca, mac):
-    """Wake-on-LAN. A TV precisa estar com 'ligar pela rede / pelo celular' ativado."""
-    st, _ = estado(host, marca)
-    if st == "on":
-        return "A TV já está ligada."
-    if not mac:
-        raise RuntimeError("Ainda não sei o endereço físico (MAC) desta TV. Ligue-a uma vez pelo controle "
-                           "com o agente rodando: ele aprende sozinho e da próxima vez já liga pela central.")
+def enviar_wol(host, mac, vezes=3):
+    """Manda o "pacote mágico" (Wake-on-LAN) por todas as placas de rede deste PC, para vários destinos."""
     limpo = mac.replace(":", "").replace("-", "")
     pacote = b"\xff" * 6 + bytes.fromhex(limpo) * 16
     destinos = {"255.255.255.255"}
@@ -188,7 +191,7 @@ def ligar(host, marca, mac):
         try:
             if origem:
                 s.bind((origem, 0))
-            for _ in range(3):
+            for _ in range(vezes):
                 for dst in destinos:
                     for porta in (9, 7):
                         try:
@@ -199,12 +202,39 @@ def ligar(host, marca, mac):
             pass
         finally:
             s.close()
+
+
+def ligar(host, marca, mac, st=None):
+    """Wake-on-LAN. A TV precisa estar com 'ligar pela rede / pelo celular' ativado."""
+    if st is None:
+        st, _ = estado(host, marca)
+    if st == "on":
+        return "A TV já está ligada."
+    if not mac:
+        raise RuntimeError("Ainda não sei o endereço físico (MAC) desta TV. Ligue-a uma vez pelo controle "
+                           "com o agente rodando: ele aprende sozinho e da próxima vez já liga pela central.")
+    enviar_wol(host, mac)
     if marca == "samsung" and st == "standby":  # em espera: responde na rede e aceita o botão de ligar
         try:
             _samsung_tecla(host, "KEY_POWER")
         except Exception:
             pass
     return "Sinal de ligar enviado."
+
+
+def por_que_nao_ligou(host, marca, mac):
+    """Explicação provável para uma TV que não ligou."""
+    if not mac:
+        return ("O agente ainda não sabe o endereço físico (MAC) dela: ligue-a uma vez pelo controle com o agente "
+                "rodando, e da próxima vez ela liga pela central.")
+    if not mesma_rede(host):
+        locais = ", ".join(sorted(redes_locais())) or "?"
+        return (f"A TV ({host}) está em outra rede que o PC do agente ({locais}), e o sinal de ligar costuma não passar "
+                "de uma rede para outra quando a TV está apagada há mais tempo. Conecte o Wi-Fi do PC do agente na mesma rede das TVs (sem tirar o cabo).")
+    opcao = {"samsung": "'Ligar com dispositivo móvel' (Configurações › Geral › Rede › Configurações especialista)",
+             "lg": "'Ligar via Wi-Fi' (Configurações › Geral › Dispositivos)"}.get(
+        marca, "de ligar pela rede / pelo celular")
+    return f"Confira na TV se a opção {opcao} está ativada e se ela está na tomada."
 
 
 def desligar(host, marca, porta=None):
@@ -223,17 +253,63 @@ def desligar(host, marca, porta=None):
     raise RuntimeError("Para desligar pela central, escolha a marca da TV (Samsung ou LG) em Editar.")
 
 
-def _samsung(host, url, porta=None):
-    """Abre a página no navegador da TV. Tenta a porta 8002 e, se a TV não autorizar, a 8001."""
+# Navegador da Samsung: "org.tizen.browser" nas TVs até 2021; "Internet" (3201907018807) nas mais novas.
+NAVEGADORES_SAMSUNG = ["org.tizen.browser", "3201907018807"]
+_nav_da_tv = {}
+
+
+def _info_app(host, app):
+    import requests
+    try:
+        r = requests.get(f"http://{host}:8001/api/v2/applications/{app}", timeout=3)
+        return r.json() if r.status_code == 200 else None
+    except Exception:
+        return None
+
+
+def _navegador_samsung(host):
+    """Qual navegador esta TV tem (None se ela não informa)."""
+    if host not in _nav_da_tv:
+        for app in NAVEGADORES_SAMSUNG:
+            if _info_app(host, app) is not None:
+                _nav_da_tv[host] = app
+                break
+        else:
+            return None
+    return _nav_da_tv[host]
+
+
+def _navegador_visivel(host):
+    """True se o navegador está na tela, False se não está, None se a TV não informa."""
+    app = _navegador_samsung(host)
+    if not app:
+        return None
+    j = _info_app(host, app)
+    return None if j is None else bool(j.get("visible"))
+
+
+def _esperar_navegador(host, segundos=10):
+    fim = time.time() + segundos
+    while time.time() < fim:
+        v = _navegador_visivel(host)
+        if v is not False:
+            return v
+        time.sleep(1)
+    return False
+
+
+def _samsung_abrir_app(host, app, tipo, url, porta=None):
     from samsungtvws import SamsungTVWS
-    portas = [porta] if porta in (8001, 8002) else [8002, 8001]
+    portas = _ordem_portas(host, porta)
     ultimo = None
     for p in portas:
         tv = SamsungTVWS(host=host, port=p, token_file=_arquivo_token("samsung", host) + ".txt",
                          timeout=30, name="Uptime Central")
         try:
-            tv.open_browser(url)
-            return "Página aberta no navegador da TV Samsung."
+            tv.run_app(app, tipo, url)
+            _porta_ok[host] = p
+            time.sleep(1)  # dá tempo de a mensagem chegar antes de fechar a conexão
+            return
         except Exception as e:
             ultimo = e
         finally:
@@ -243,8 +319,26 @@ def _samsung(host, url, porta=None):
                 pass
     if _sem_autorizacao(ultimo):
         raise RuntimeError(AVISO_SAMSUNG)
-    raise RuntimeError(f"Não consegui falar com a TV Samsung ({type(ultimo).__name__}: {ultimo}). "
-                       "Se for a primeira vez, aceite o aviso que aparece na TV e tente de novo.")
+    raise RuntimeError(f"Não consegui falar com a TV Samsung ({type(ultimo).__name__}: {ultimo}).")
+
+
+def _samsung(host, url, porta=None):
+    """Abre a página no navegador da TV e confere se ele apareceu na tela."""
+    app = _navegador_samsung(host)
+    tentativas = []
+    for a in ([app] if app else NAVEGADORES_SAMSUNG):
+        principal = "NATIVE_LAUNCH" if a == "org.tizen.browser" else "DEEP_LINK"
+        outro = "DEEP_LINK" if principal == "NATIVE_LAUNCH" else "NATIVE_LAUNCH"
+        tentativas += [(a, principal), (a, outro)]
+    for a, tipo in tentativas:
+        _samsung_abrir_app(host, a, tipo, url, porta)
+        v = _esperar_navegador(host, 10)
+        if v:
+            return "Página aberta no navegador da TV Samsung."
+        if v is None:
+            return "Comando enviado. Esta TV não informa qual aplicativo está na tela; confira se a página abriu."
+    raise RuntimeError("A TV recebeu o comando, mas o navegador não abriu. Abra uma vez o navegador da TV "
+                       "pelo controle (ícone Internet) e tente de novo; se ainda assim não abrir, me mande o modelo da TV.")
 
 
 AVISO_SAMSUNG = ("A TV Samsung ainda não autorizou a central. Clique de novo olhando para a TV: vai aparecer um aviso "
@@ -252,6 +346,16 @@ AVISO_SAMSUNG = ("A TV Samsung ainda não autorizou a central. Clique de novo ol
                  "aparecer: Configurações › Geral › Gerenciador de dispositivos externos › Gerenciador de conexão de "
                  "dispositivos › Notificação de acesso: 'Somente na primeira vez', e confira se 'Uptime Central' está "
                  "como Permitido na lista de dispositivos.")
+
+
+_porta_ok = {}  # porta que esta TV aceitou da última vez (tenta ela primeiro: a outra pode levar 30 s para recusar)
+
+
+def _ordem_portas(host, porta=None):
+    if porta in (8001, 8002):
+        return [porta]
+    boa = _porta_ok.get(host)
+    return [boa, 16003 - boa] if boa else [8002, 8001]
 
 
 def _sem_autorizacao(e):
@@ -263,13 +367,14 @@ def _samsung_tecla(host, tecla, porta=None):
     """Aperta uma tecla do controle pela rede. Tenta a porta segura (8002) e, se a TV não autorizar, a 8001,
     que alguns modelos usam para o controle pela rede."""
     from samsungtvws import SamsungTVWS
-    portas = [porta] if porta in (8001, 8002) else [8002, 8001]
+    portas = _ordem_portas(host, porta)
     ultimo = None
     for p in portas:
         tv = SamsungTVWS(host=host, port=p, token_file=_arquivo_token("samsung", host) + ".txt",
                          timeout=30, name="Uptime Central")
         try:
             tv.send_key(tecla)
+            _porta_ok[host] = p
             return
         except Exception as e:
             ultimo = e
