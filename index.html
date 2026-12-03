@@ -164,15 +164,17 @@ button,input,select{font:inherit;color:inherit}
 }
 .stage.dragging{cursor:grabbing}
 /* ---------- alertas: painéis com problema saem do mural e ficam no topo, piscando ---------- */
-:root{--al-h:212px}
+:root{--al-h:178px}
 .alertas{position:absolute;left:0;right:0;top:var(--hud-h);height:var(--al-h);z-index:3;padding:14px clamp(16px,2.4vw,28px) 0;
   background:linear-gradient(180deg,#1a0c12f2 0%,#12080de6 70%,transparent 100%);border-bottom:1px solid #4a1a22}
 .room3d.alerting .stage{top:calc(var(--hud-h) + var(--al-h))}
-.al-head{display:flex;align-items:baseline;gap:4px 12px;margin-bottom:10px;flex-wrap:wrap}
+.al-head{display:flex;align-items:center;gap:4px 12px;margin-bottom:8px;flex-wrap:wrap}
+.al-head .al-todos{margin-left:auto;background:none;border:1px solid #6a2a33;color:#ffd0ca;border-radius:var(--r-pill);padding:5px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.al-head .al-todos:hover{background:#3a1820}
 .al-head b{font-stretch:125%;font-weight:760;font-size:17px;color:#ffd9d4;letter-spacing:-.01em}
 .al-head span{color:#e0a39c;font-size:13px}
 .al-row{display:flex;gap:14px;overflow-x:auto;padding:4px 4px 12px;scrollbar-width:thin}
-.alerta{flex:none;width:280px;display:grid;grid-template-columns:118px 1fr;gap:10px;align-items:start;text-align:left;
+.alerta{flex:none;width:340px;display:grid;grid-template-columns:140px 1fr;gap:12px;align-items:start;text-align:left;
   background:#1d0d14;border:2px solid var(--bad);border-radius:12px;padding:10px;color:var(--ink);cursor:pointer;
   animation:pisca 1.1s ease-in-out infinite}
 .alerta:focus-visible{outline:2px solid #fff;outline-offset:3px}
@@ -185,10 +187,14 @@ button,input,select{font:inherit;color:inherit}
 .al-txt b{display:block;font-weight:700;font-size:14.5px;line-height:1.25;margin-bottom:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .al-txt .al-prob{display:block;color:#ff9c92;font-weight:600;font-size:13px}
 .al-txt .al-desde{display:block;color:#c58f8a;font-size:12px;margin-top:2px}
-.al-acts{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end}
+.al-acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .al-acts span{font-size:12.5px;padding:5px 10px;border-radius:7px;border:1px solid #5a2a31;color:#ffd0ca}
 .al-acts span:hover{background:#3a1820}
-.bad-chip{background:var(--bad);color:#2a0606;border:0;border-radius:999px;font:inherit;font-weight:700;font-size:13px;padding:4px 11px;cursor:pointer;animation:pisca-chip 1.1s ease-in-out infinite}
+.al-acts span.fix{background:var(--bad);border-color:var(--bad);color:#2a0606;font-weight:700}
+.al-acts span.fix:hover{background:#ff8a7f}
+.bad-chip{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;background:var(--bad);color:#2a0606;border:0;border-radius:999px;font:inherit;font-weight:700;font-size:13.5px;padding:6px 14px 6px 10px;cursor:pointer;animation:pisca-chip 1.1s ease-in-out infinite}
+.bad-chip svg{width:16px;height:16px;flex:none}
+.bad-chip:focus-visible{outline:2px solid #fff;outline-offset:3px}
 @keyframes pisca-chip{50%{background:#ffb3aa}}
 @media (prefers-reduced-motion:reduce){.bad-chip{animation:none}}
 tr.pick.problema td{background:#2a0f16}
@@ -277,7 +283,10 @@ td .m{color:var(--mute)}
 .p-head h2{margin:0;font-stretch:125%;font-weight:760;font-size:var(--t-h1);letter-spacing:-.025em;line-height:1.1;min-width:0;overflow-wrap:anywhere}
 .p-state{font-size:14px;font-weight:600}
 .p-state.st-stale,.p-state.st-unknown,.p-state.st-disabled{color:var(--mute)}
-.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;margin:var(--s-4) 0 0}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;margin:0}
+.fgroups{display:grid;gap:var(--s-4);margin:var(--s-4) 0 0}
+.fgrupo{border-top:1px solid #22304e;padding-top:var(--s-3)}
+.fgrupo h4{margin:0 0 10px;font-size:12px;font-weight:650;color:var(--amber);letter-spacing:.02em}
 .facts div{min-width:0}
 .facts dt{color:var(--mute);font-size:12.5px;margin-bottom:2px}
 .facts dd{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -358,6 +367,31 @@ details.fgroup.flat{padding-top:14px}
 
 /* ---------- controle remoto ---------- */
 #dlgCtrl{width:min(1320px,97vw);max-height:96vh}
+#dlgProb{width:min(1280px,96vw);max-height:94vh;padding:0;border-color:#5a2430}
+.prob{display:grid;grid-template-rows:auto minmax(0,1fr);max-height:94vh}
+.prob-top{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:18px 22px;border-bottom:1px solid #3a1a22;background:linear-gradient(180deg,#1d0d14,#150a10)}
+.prob-top h3{margin:0;font-stretch:125%;font-weight:760;font-size:22px;letter-spacing:-.02em;color:#ffd9d4}
+.prob-top p{margin:0;color:#e0a39c;font-size:13.5px;flex:1;min-width:220px}
+.prob-grid{overflow:auto;padding:20px 22px 24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:18px;align-items:start;grid-auto-rows:max-content;align-content:start}
+.pcard{background:#140a10;border:1.5px solid #5a2430;border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.pcard.foco{border-color:var(--bad);box-shadow:0 0 0 4px #ff6b5e2e}
+.pc-img{width:100%;height:0;padding-top:56.25%;flex:none;background:#060a12 center/contain no-repeat;position:relative;color:var(--dim);font-size:13px}
+.pc-img>span:first-child:not(.pc-badge){position:absolute;inset:0;display:grid;place-items:center}
+.pc-img[role=button]{cursor:zoom-in}
+.pc-img:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+.pc-img.off{filter:grayscale(1) brightness(.55)}
+.pc-badge{position:absolute;left:12px;top:12px;background:var(--bad);color:#2a0606;font-weight:700;font-size:12.5px;padding:4px 10px;border-radius:999px}
+.pc-body{padding:14px 16px 16px;display:grid;gap:10px}
+.pc-body h4{margin:0;font-stretch:118%;font-weight:720;font-size:19px;letter-spacing:-.01em}
+.pc-meta{color:#c58f8a;font-size:13px;margin-top:-6px}
+.pc-dica{color:#c9d2e3;font-size:14px;line-height:1.45;margin:0}
+.pc-hist{list-style:none;margin:0;padding:10px 0 0;border-top:1px solid #2a1a22;display:grid;gap:5px;font-size:12.5px;color:var(--mute)}
+.pc-hist time{color:var(--dim);margin-right:8px;font-variant-numeric:tabular-nums}
+.pc-acts{display:flex;flex-wrap:wrap;gap:8px}
+.pc-acts .btn.fix{background:var(--bad);border-color:var(--bad);color:#2a0606;font-weight:700}
+.pc-acts .btn.fix:hover{background:#ff8a7f}
+.prob-vazio{padding:56px 22px;text-align:center;color:var(--mute);grid-column:1/-1}
+.prob-vazio b{display:block;color:var(--ok);font-stretch:125%;font-size:20px;margin-bottom:6px}
 .ctrl{display:grid;gap:var(--s-3);padding:var(--s-4) var(--s-5) var(--s-5)}
 .ctrl-top{display:flex;align-items:center;gap:var(--s-3);flex-wrap:wrap}
 .ctrl-top h3{margin:0;font-stretch:125%;font-weight:740;font-size:var(--t-h2);letter-spacing:-.02em;margin-right:auto}
@@ -492,7 +526,7 @@ details.fgroup.flat{padding-top:14px}
 
   <section class="room3d" id="room3d">
     <section class="alertas" id="alertas" hidden aria-label="Painéis que precisam de atenção" aria-live="polite">
-      <div class="al-head"><b id="alTitulo">Precisa de atenção</b><span id="alSub"></span></div>
+      <div class="al-head"><b id="alTitulo">Precisa de atenção</b><span id="alSub"></span><button class="al-todos" id="alTodos" type="button">Abrir os painéis com problema</button></div>
       <div class="al-row" id="alRow"></div>
     </section>
     <div class="stage" id="stage">
@@ -524,9 +558,9 @@ details.fgroup.flat{padding-top:14px}
       <div class="pv" id="pv"></div>
       <div style="margin-top:var(--s-5)">
         <div class="p-head"><i class="lamp" id="pLamp"></i><h2 id="pName"></h2><span class="p-state" id="pState"></span><span class="live" id="pLive" role="status"><i></i><span></span></span></div>
-        <dl class="facts" id="pFacts"></dl>
+        <div class="acts" id="pMain" style="margin-top:var(--s-4)"></div>
+        <div class="fgroups" id="pFacts"></div>
       </div>
-      <div class="acts" id="pMain" style="margin-top:var(--s-5)"></div>
       <p class="note" id="pNote" hidden style="margin-top:var(--s-4)"></p>
       <div class="acts admin" id="pAdmin" hidden style="margin-top:var(--s-4)"></div>
       <section class="hist" aria-label="Histórico deste painel">
@@ -651,6 +685,17 @@ details.fgroup.flat{padding-top:14px}
   </form>
 </dialog>
 
+<dialog id="dlgProb" aria-labelledby="probTitulo">
+  <div class="prob">
+    <div class="prob-top">
+      <h3 id="probTitulo">Painéis com problema</h3>
+      <p id="probSub"></p>
+      <button class="btn quiet" type="button" data-close="dlgProb">Fechar</button>
+    </div>
+    <div class="prob-grid" id="probGrid"></div>
+  </div>
+</dialog>
+
 <dialog id="dlgCtrl" aria-label="Controle remoto">
   <div class="ctrl">
     <div class="ctrl-top">
@@ -704,7 +749,7 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "7.5 (01/12)";
+const VERSAO = "7.7 (03/12)";
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
 const SUPABASE_ANON_KEY = CFG.key || "COLE_AQUI_A_PUBLISHABLE_KEY";
@@ -924,6 +969,10 @@ function when(iso){
   const d = new Date(iso), hoje = new Date(), h = hhmm(d);
   return d.toDateString() === hoje.toDateString() ? `Hoje às ${h}` : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${h}`;
 }
+function ha(iso){
+  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  return s < 60 ? "agora há pouco" : s < 3600 ? `há ${Math.round(s / 60)} min` : `há ${Math.round(s / 3600)} h`;
+}
 const apagada = st => st === "standby" || st === "off";
 const tvsDesligadas = d => [d.tv_address && apagada(d.tv_status) ? (d.tv2_address ? "TV 1" : "TV") : null,
   d.tv2_address && apagada(d.tv2_status) ? "TV 2" : null].filter(Boolean);
@@ -1014,6 +1063,7 @@ function screenMsg(d, st){
 const overflows = id => $("#stage").clientWidth < 720 || Math.abs((angles[id] ?? 0) + rot) > 16;
 function setRot(v){ rot = Math.max(-maxRot, Math.min(maxRot, v)); $("#wall").style.setProperty("--rot", rot.toFixed(2) + "deg"); }
 
+let wallKey = null;
 function renderWall(){
   const stage = $("#stage"), wall = $("#wall");
   $("#empty").hidden = devices.length > 0;
@@ -1041,6 +1091,11 @@ function renderWall(){
   have.forEach(el => el.remove());
   angles = layoutWall(stage, wall, els);
   maxRot = angles.__max || 0;
+  const chaveMural = els.map(e => e.dataset.id).join(",");
+  if (chaveMural !== wallKey) {  // um painel entrou ou saiu do mural: centraliza de novo
+    const antes = wallKey; wallKey = chaveMural;
+    if (antes !== null && !stage.classList.contains("dragging")) setRot(angles[selId] !== undefined && overflows(selId) ? -angles[selId] : 0);
+  }
   // ao abrir, seleciona a tela do centro do mural (até a pessoa escolher outra)
   if (autoSel && els.length) {
     const firstRow = els.filter(e => !e.classList.contains("lastrow") || els.every(x => x.classList.contains("lastrow")));
@@ -1135,7 +1190,7 @@ function renderPanel(){
     ["Tipo", esc(typeLabel(d))],
     ["Endereço IP", esc(d.address ? d.address + (d.port ? ":" + d.port : "") : "Não cadastrado")],
     ["O que mostra", esc(d.monitor_name || "Não informado")],
-    [tv || pc ? "Última prévia" : "Última imagem", when(d.shot_at)],
+    [tv || pc ? "Última prévia" : "Última imagem", when(d.shot_at) + (d.shot_at ? ` <span class="dim">(${ha(d.shot_at)})</span>` : ""), "full"],
   ];
   const ativar = (txt, link) => isAdmin() ? `${txt}. <button class="linkbtn" data-act="vnc" data-id="${d.id}">${link}</button>` : txt;
   if (d.kind === "vnc") facts.push(["Senha do VNC", d.has_vnc ? "Guardada no PC da empresa" : ativar("Falta cadastrar", "Cadastrar agora"), "full"]);
@@ -1157,7 +1212,14 @@ function renderPanel(){
     facts.push(["Página da TV", urlOk(d.monitor_url) ? `<a href="${esc(d.monitor_url)}" target="_blank" rel="noopener">${esc(d.monitor_url.replace(/^https?:\/\//, ""))}</a>` : "Não cadastrada", "full"]);
     facts.push(["Quando a TV liga", d.auto_open ? "Abre a página sozinha" : "Não faz nada", "full"]);
   }
-  $("#pFacts").innerHTML = facts.map(([k, v, cls]) => `<div class="${cls || ""}"><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  const semMac = tv ? [d.address && !d.tv_mac] : [d.tv_address && !d.tv_mac, d.tv2_address && !d.tv2_mac];
+  if (tv ? d.address : (d.tv_address || d.tv2_address)) facts.push(["Ligar pela central", semMac.some(Boolean)
+    ? "Ainda não: ligue a TV uma vez pelo controle com o agente rodando, para ele aprender o endereço físico dela"
+    : "Pronta (o PC da empresa já sabe o endereço físico da TV)", "full"]);
+  const grupos = { "Situação": [], "TV": [], "Conexão": [], "Automação": [] };
+  facts.forEach(f => grupos[grupoFato(f[0])].push(f));
+  $("#pFacts").innerHTML = Object.entries(grupos).filter(([, l]) => l.length).map(([g, l]) =>
+    `<div class="fgrupo"><h4>${g}</h4><dl class="facts">${l.map(([k, v, cls]) => `<div class="${cls || ""}"><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></div>`).join("");
   const id = d.id;
   $("#pMain").innerHTML = tv
     ? `<button class="btn primary" data-act="open_tv" data-id="${id}">Abrir na TV</button><button class="btn" data-act="screenshot" data-id="${id}">Atualizar prévia</button><button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`
@@ -1180,6 +1242,12 @@ function renderPanel(){
     + `<button class="btn quiet" data-act="edit" data-id="${id}">Editar</button><button class="btn quiet" data-act="toggle" data-id="${id}">${d.enabled ? "Desabilitar" : "Habilitar"}</button><button class="btn quiet danger" data-act="del" data-id="${id}">Excluir</button>`;
 }
 
+function grupoFato(k){
+  if (/^(Tipo|Endereço IP|Senha do VNC|Tela real|Login da plataforma)/.test(k)) return "Conexão";
+  if (/^(TV|Tela da TV|Na tela agora|Ligar pela central|Quando a TV liga|Página da TV)/.test(k)) return "TV";
+  if (/^(Correção|Tela de referência)/.test(k)) return "Automação";
+  return "Situação";
+}
 function renderHud(){
   const on = devices.filter(d => stateOf(d)[0] === "online").length;
   $("#cntOn").textContent = on; $("#cntAll").textContent = devices.length;
@@ -1197,7 +1265,7 @@ function renderHud(){
   $("#emptyTxt").textContent = isAdmin() ? "Cadastre os computadores e as Smart TVs que a central deve acompanhar." : "Peça ao administrador para cadastrar os painéis.";
   $("#btnNewEmpty").hidden = !isAdmin();
 }
-function renderAll(){ renderHud(); renderAlertas(); if (view === "wall") renderWall(); renderList(); renderPanel(); updateCtrl(); }
+function renderAll(){ renderHud(); renderAlertas(); if (view === "wall") renderWall(); renderList(); renderPanel(); updateCtrl(); renderProb(); }
 
 /* ---------- tempo no ar (disponibilidade) ---------- */
 // Calculado a partir do histórico: o tempo entre "desligou" e "ligou" conta como fora do ar.
@@ -1262,7 +1330,7 @@ const KINDS_PROB = ["pc_off", "tv_off", "tv_standby", "screen_odd"];
 async function buscarDesde(d, chave){
   desde[d.id] = { chave, at: null };
   const { data } = await sb.from("device_events").select("at,kind").eq("device_id", d.id).in("kind", KINDS_PROB).order("at", { ascending: false }).limit(1);
-  if (desde[d.id] && desde[d.id].chave === chave && data && data[0]) { desde[d.id].at = data[0].at; renderAlertas(); }
+  if (desde[d.id] && desde[d.id].chave === chave && data && data[0]) { desde[d.id].at = data[0].at; renderAlertas(); renderProb(); }
 }
 function renderAlertas(){
   const lista = devices.filter(problema);
@@ -1273,7 +1341,8 @@ function renderAlertas(){
   try { localStorage.setItem("uptime_ciente", JSON.stringify(ciente)); } catch (e) {}
   const novos = lista.filter(d => ciente[d.id] !== stateOf(d)[1]).length;
   $("#cntBad").hidden = !lista.length;
-  $("#cntBad").innerHTML = `${lista.length}<span class="longo"> com problema</span>`;
+  $("#cntBad").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 21h20L12 3z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M12 10v5M12 18v.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>${lista.length}<span class="longo"> ${lista.length === 1 ? "painel" : "painéis"} com problema</span>`;
+  $("#cntBad").title = "Abrir os painéis com problema";
   $("#cntBad").setAttribute("aria-label", `${lista.length} painéis com problema`);
   $("#cntBad").style.animationPlayState = novos ? "running" : "paused";
   document.title = (lista.length ? `(${lista.length}) ` : "") + "Uptime – Central de controle";
@@ -1283,25 +1352,99 @@ function renderAlertas(){
     const label = stateOf(d)[1], c = urlCache[d.id], chave = `${d.id}:${label}`;
     if (!desde[d.id] || desde[d.id].chave !== chave) buscarDesde(d, chave);
     const at = desde[d.id] && desde[d.id].at;
-    const ok = ciente[d.id] === label;
+    const ok = ciente[d.id] === label, fx = correcao(d);
     return `<div class="alerta${ok ? " ciente" : ""}${d.id === selId ? " sel" : ""}" role="button" tabindex="0" data-al="${d.id}" aria-label="${esc(d.name)}: ${esc(label)}">
       <div class="al-thumb" style="${c && c.thumb ? esc(`background-image:url("${c.thumb}")`) : ""}"></div>
-      <div class="al-txt"><b>${esc(d.name)}</b><span class="al-prob">${esc(label)}</span><span class="al-desde">${at ? "Desde " + quando(at).replace("Hoje ", "hoje às ").replace("Ontem ", "ontem às ") : ""}</span></div>
-      <div class="al-acts">${ok ? "" : `<span role="button" tabindex="0" data-ciente="${d.id}">Ciente</span>`}<span role="button" tabindex="0" data-al-ver="${d.id}">Ver</span></div>
+      <div class="al-txt"><b>${esc(d.name)}</b><span class="al-prob">${esc(label)}</span><span class="al-desde">${desdeTxt(at)}</span>
+      <div class="al-acts">${fx ? `<span class="fix" role="button" tabindex="0" data-al-fix="${fx.act}" data-id="${d.id}">${fx.txt}</span>` : ""}${ok ? "" : `<span role="button" tabindex="0" data-ciente="${d.id}">Ciente</span>`}</div></div>
     </div>`;
   }).join("");
   if ($("#alRow")._html !== html) { $("#alRow").innerHTML = html; $("#alRow")._html = html; }  // não reinicia o piscar à toa
   if (tinha !== !!lista.length && view === "wall") requestAnimationFrame(() => renderWall());
 }
+const desdeTxt = at => at ? "Desde " + quando(at).replace("Hoje ", "hoje às ").replace("Ontem ", "ontem às ") : "";
+function marcarCiente(id){ const d = devices.find(x => x.id === id); if (d) { ciente[d.id] = stateOf(d)[1]; logEvent(`${d.name}: marcado como ciente`); renderAlertas(); renderProb(); } }
+// A ação que resolve o problema mais comum de cada painel (o botão vermelho do alerta).
+function correcao(d){
+  const [, label] = stateOf(d), adm = isAdmin();
+  if (adm && (tvOff(d) || (d.kind === "tv" && d.status === "offline"))) return { act: "tv_on", txt: d.tv2_address && label === "TVs desligadas" ? "Ligar as TVs" : "Ligar TV" };
+  if (label === "TV fora da página") return { act: "open_tv", txt: "Abrir a página" };
+  if (adm && d.kind === "vnc" && d.status === "online" && d.has_vnc) return { act: "control", txt: "Controlar" };
+  if (d.status === "offline") return { act: "check", txt: "Testar de novo" };
+  return null;
+}
+function dicaDe(d){
+  const [, label] = stateOf(d);
+  if (/TVs? .*desligada|^TV desligada|TVs desligadas/.test(label)) return "O computador está ligado, mas a TV dele está desligada. Ligue pela central; se não ligar em 3 minutos, o histórico mostra o motivo.";
+  if (label === "TV fora da página") return "A TV está ligada, mas mostrando outro aplicativo ou entrada HDMI. Mande abrir a página de novo.";
+  if (label === "Tela fora do normal") return "A tela está diferente da tela de referência. Confira a imagem e corrija pelo Controlar.";
+  if (d.kind === "tv") return "A Smart TV não responde: está desligada da tomada, sem Wi‑Fi ou em espera profunda. Tente ligar pela central.";
+  return "O computador não responde na rede. Confira se ele está ligado e com o cabo de rede conectado.";
+}
 $("#alRow").addEventListener("click", e => {
-  const ci = e.target.closest("[data-ciente]");
-  if (ci) { const d = devices.find(x => x.id === ci.dataset.ciente); if (d) { ciente[d.id] = stateOf(d)[1]; logEvent(`${d.name}: marcado como ciente`); renderAlertas(); } return; }
+  const ci = e.target.closest("[data-ciente]"); if (ci) return marcarCiente(ci.dataset.ciente);
+  const fx = e.target.closest("[data-al-fix]"); if (fx) return acaoRapida(fx.dataset.alFix, fx.dataset.id, fx);
   const card = e.target.closest("[data-al]"); if (!card) return;
-  select(card.dataset.al, false); renderAlertas();
-  if (innerWidth <= 900) $("#panel").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" });
+  select(card.dataset.al, false); renderAlertas(); abrirProblemas(card.dataset.al);
 });
+async function acaoRapida(act, id, el){
+  if (act === "control") { if ($("#dlgProb").open) $("#dlgProb").close(); return openCtrl(id); }
+  if (el.dataset.busy) return;
+  el.dataset.busy = "1"; el.setAttribute("aria-disabled", "true"); el.style.opacity = .6;
+  try { await sendCommand(id, act); } finally { delete el.dataset.busy; el.removeAttribute("aria-disabled"); el.style.opacity = ""; }
+}
 $("#alRow").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.target.click(); } });
-$("#cntBad").onclick = () => { if (view !== "wall") setView("wall"); const f = $("#alRow [data-al]"); if (f) { f.focus(); select(f.dataset.al, false); renderAlertas(); } };
+$("#cntBad").onclick = () => abrirProblemas();
+$("#alTodos").onclick = () => abrirProblemas();
+
+/* ---------- visão dos painéis com problema ---------- */
+// Abre grande, lado a lado, só os painéis com problema: imagem, desde quando, o que fazer e o histórico recente.
+let probFoco = null; const probHist = {};
+function abrirProblemas(foco){
+  probFoco = foco || null;
+  devices.filter(problema).forEach(d => carregarProbHist(d.id));
+  renderProb(true);
+  if (!$("#dlgProb").open) $("#dlgProb").showModal();
+  fetchImages();
+  if (foco) requestAnimationFrame(() => { const c = $(`#probGrid [data-pc="${foco}"]`); if (c) c.scrollIntoView({ block: "nearest" }); });
+}
+async function carregarProbHist(id){
+  if (probHist[id] && Date.now() - probHist[id].t < 20000) return;
+  probHist[id] = { t: Date.now(), rows: (probHist[id] || {}).rows || [] };
+  const { data } = await sb.from("device_events").select("at,kind,detail").eq("device_id", id).order("at", { ascending: false }).limit(4);
+  probHist[id].rows = data || []; renderProb(true);
+}
+function renderProb(forcar){
+  if (!$("#dlgProb").open && !forcar) return;
+  const lista = devices.filter(problema);
+  $("#probTitulo").textContent = lista.length ? `${lista.length} ${lista.length === 1 ? "painel" : "painéis"} com problema` : "Nenhum painel com problema";
+  $("#probSub").textContent = lista.length ? "O botão vermelho resolve o mais comum de cada um. Esta tela se atualiza sozinha." : "";
+  const html = lista.length ? lista.map(d => {
+    const [st, label] = stateOf(d), c = urlCache[d.id], img = c && (c.full || c.thumb), fx = correcao(d);
+    const at = desde[d.id] && desde[d.id].at, h = (probHist[d.id] || {}).rows || [];
+    const fix = fx ? (fx.act === "control"
+      ? `<button class="btn fix" type="button" data-pfix="control" data-id="${d.id}">${fx.txt}</button>`
+      : `<button class="btn fix" type="button" data-act="${fx.act}" data-id="${d.id}">${fx.txt}</button>`) : "";
+    const ver = d.kind === "vnc" ? `<button class="btn" type="button" data-act="screenshot" data-id="${d.id}">Atualizar tela</button>` : "";
+    return `<article class="pcard${d.id === probFoco ? " foco" : ""}" data-pc="${d.id}">
+      <div class="pc-img${st === "offline" ? " off" : ""}" ${img ? `role="button" tabindex="0" data-act="zoom" data-id="${d.id}" style="${esc(`background-image:url("${img}")`)}" aria-label="Ampliar a tela de ${esc(d.name)}"` : ""}>${img ? "" : "<span>Sem imagem</span>"}<span class="pc-badge">${esc(label)}</span></div>
+      <div class="pc-body">
+        <h4>${esc(d.name)}</h4>
+        <div class="pc-meta">${esc(desdeTxt(at) || typeLabel(d))}</div>
+        <p class="pc-dica">${dicaDe(d)}</p>
+        <div class="pc-acts">${fix}${ver}<button class="btn quiet" type="button" data-pdet="${d.id}">Ver detalhes</button>${ciente[d.id] === label ? "" : `<button class="btn quiet" type="button" data-pciente="${d.id}">Ciente</button>`}</div>
+        ${h.length ? `<ol class="pc-hist">${h.map(e => `<li><time>${esc(quando(e.at))}</time>${esc(e.detail || "")}</li>`).join("")}</ol>` : ""}
+      </div>
+    </article>`;
+  }).join("") : `<div class="prob-vazio"><b>Tudo no ar</b>Os painéis voltaram ao normal. Pode fechar esta janela.</div>`;
+  if ($("#probGrid")._html !== html) { $("#probGrid").innerHTML = html; $("#probGrid")._html = html; }
+}
+$("#probGrid").addEventListener("click", e => {
+  const ci = e.target.closest("[data-pciente]"); if (ci) return marcarCiente(ci.dataset.pciente);
+  const det = e.target.closest("[data-pdet]"); if (det) { $("#dlgProb").close(); if (view !== "wall") setView("wall"); select(det.dataset.pdet, false); renderAlertas(); return; }
+  const pf = e.target.closest("[data-pfix]"); if (pf) { $("#dlgProb").close(); openCtrl(pf.dataset.id); }
+});
+$("#dlgProb").addEventListener("close", () => { probFoco = null; });
 
 /* ---------- dados ---------- */
 let applyT = null;
@@ -1350,7 +1493,8 @@ async function fetchImages(){
     if (!d.shot_at) return;
     const c = urlCache[d.id];
     if (!fresh(c, d)) { paths.push(d.id + "_t.jpg"); who.push([d, "thumb"]); }
-    if ((d.id === selId || d.id === ctrlId) && !(fresh(c, d) && c.full)) { paths.push(d.id + ".jpg"); who.push([d, "full"]); }
+    const grande = d.id === selId || d.id === ctrlId || ($("#dlgProb").open && problema(d));
+    if (grande && !(fresh(c, d) && c.full)) { paths.push(d.id + ".jpg"); who.push([d, "full"]); }
   });
   if (!paths.length) return;
   const { data } = await sb.storage.from("screens").createSignedUrls(paths, 3600);
@@ -1370,8 +1514,10 @@ async function sendCommand(device_id, action, quiet){
   const verbo = { open_tv: "Abrir na TV", screenshot: "Atualizar imagem", check: "Testar conexão", tv_on: "Ligar a TV",
     tv_off: "Desligar a TV", set_ref: "Marcar a tela de referência", clear_ref: "Remover a tela de referência" }[action];
   toast(`${nome}: comando enviado. Aguardando o agente…`);
-  for (let i = 0; i < 60; i++) {
-    await new Promise(r => setTimeout(r, 2000));
+  const t0 = Date.now();
+  while (Date.now() - t0 < 120000) {
+    const passou = Date.now() - t0;
+    await new Promise(r => setTimeout(r, passou < 5000 ? 300 : passou < 20000 ? 1000 : 2000));
     const { data: c } = await sb.from("commands").select("status,result").eq("id", data.id).single();
     if (c && c.status !== "pending") {
       const ok = c.status === "done";
