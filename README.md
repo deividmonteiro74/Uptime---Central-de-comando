@@ -1,4 +1,4 @@
-[README.md](https://github.com/user-attachments/files/35817584/README.md)
+[README.md](https://github.com/user-attachments/files/35834486/README.md)
 # Uptime – Central de controle (v7.7)
 
 Central para acompanhar os painéis de monitoramento (computadores e Smart TVs) pelo PC ou pelo celular.
