@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20128%20128%22%3E%3Crect%20width%3D%22128%22%20height%3D%22128%22%20rx%3D%2228%22%20fill%3D%22%230b1222%22/%3E%3Cg%20transform%3D%22translate%2814%2014%29%20scale%28.8333%29%22%3E%3Cg%20stroke%3D%22%23eef3fc%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M44%2010%20V22%20M44%2098%20V110%20M10%2044%20H22%20M98%2044%20H110%22/%3E%3Cpath%20d%3D%22M60%2010%20V22%20M60%2098%20V110%20M10%2060%20H22%20M98%2060%20H110%22/%3E%3Cpath%20d%3D%22M76%2010%20V22%20M76%2098%20V110%20M10%2076%20H22%20M98%2076%20H110%22/%3E%3C/g%3E%3Crect%20x%3D%2226%22%20y%3D%2226%22%20width%3D%2268%22%20height%3D%2268%22%20rx%3D%2215%22%20fill%3D%22none%22%20stroke%3D%22%23eef3fc%22%20stroke-width%3D%229%22/%3E%3Cpath%20d%3D%22M47%2045%20V61%20a13%2013%200%200%200%2026%200%20V45%22%20fill%3D%22none%22%20stroke%3D%22%23f4ab3d%22%20stroke-width%3D%229.5%22%20stroke-linecap%3D%22round%22/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <!-- config.js fica no GitHub ao lado deste arquivo e guarda o endereço e a chave do Supabase.
      Assim, nas atualizações, basta trocar o index.html sem colar a chave de novo. -->
@@ -36,6 +36,8 @@
   --m-fast:150ms; --m-base:320ms; --m-slow:700ms; --ease:cubic-bezier(.2,.8,.2,1);
   /* layout */
   --hud-h:64px; --panel-w:400px;
+  /* fontes: títulos e marca em Bricolage Grotesque; textos e números em Instrument Sans */
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --f-body:"Instrument Sans","Segoe UI",system-ui,sans-serif;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -43,7 +45,7 @@ html,body{margin:0;height:100%}
 body{
   overflow-x:hidden;
   background:var(--night); color:var(--ink);
-  font-family:Archivo,"Segoe UI",system-ui,sans-serif; font-size:var(--t-body); line-height:1.5;
+  font-family:var(--f-body); font-size:var(--t-body); line-height:1.5;
   font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased; overflow:hidden;
 }
 [hidden]{display:none!important}
@@ -101,6 +103,33 @@ button,input,select{font:inherit;color:inherit}
 }
 .clock{font-size:var(--t-small);color:var(--mute)}
 .clock b{color:var(--ink);font-weight:600;font-size:15px;margin-left:6px}
+.hero{position:absolute;left:clamp(20px,4vw,56px);top:clamp(64px,14vh,150px);display:flex;align-items:center;gap:clamp(14px,1.8vw,26px);transition:opacity var(--m-base),transform var(--m-base)}
+.hero .logo{width:clamp(72px,8.4vw,116px);height:auto;color:var(--ink);flex:none;overflow:visible}
+.brand{margin:0;font-family:var(--f-display);font-weight:800;font-size:clamp(54px,8vw,120px);line-height:.88;letter-spacing:-.05em}
+.hero-sub{margin:12px 0 0 3px;color:var(--mute);font-size:clamp(14px,1.15vw,17px)}
+#room.leaving .hero{opacity:0;transform:translateY(8px)}
+/* o chip se desenha: contorno, pinos e o U; depois o U brilha de tempos em tempos */
+.logo-anim .pinos,.logo-anim .caixa,.logo-anim .u{stroke-dasharray:1;stroke-dashoffset:1}
+.logo-anim .caixa{animation:tracar .9s var(--ease) .1s forwards}
+.logo-anim .pinos{animation:tracar .5s var(--ease) .65s forwards}
+.logo-anim .pinos.p2{animation-delay:.8s} .logo-anim .pinos.p3{animation-delay:.95s}
+.logo-anim .u{animation:tracar .6s var(--ease) 1.2s forwards,brilho 5s ease-in-out 2.6s infinite}
+.hero .brand,.hero .hero-sub{opacity:0;animation:surgir .7s var(--ease) forwards}
+.hero .brand{animation-delay:.55s} .hero .hero-sub{animation-delay:.9s}
+@keyframes tracar{to{stroke-dashoffset:0}}
+@keyframes surgir{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes brilho{0%,72%,100%{filter:none}82%{filter:drop-shadow(0 0 7px #f4ab3dd0)}}
+@media (prefers-reduced-motion:reduce){
+  .logo-anim .pinos,.logo-anim .caixa,.logo-anim .u{animation:none!important;stroke-dashoffset:0}
+  .hero .brand,.hero .hero-sub{animation:none;opacity:1}
+}
+@media (max-width:900px){.hero{top:64px;gap:14px}.hero .logo{width:54px}.brand{font-size:52px}.hero-sub{font-size:14px;margin-top:6px}}
+@media (max-height:720px){.hero{top:56px}.brand{font-size:clamp(44px,6vw,72px)}.hero .logo{width:64px}.hero-sub{display:none}}
+/* entrando na central: o chip se desenha enquanto os painéis carregam */
+.splash{position:fixed;inset:0;z-index:60;display:grid;place-content:center;justify-items:center;gap:18px;background:radial-gradient(70% 60% at 50% 45%,#13213f 0%,var(--night) 75%);transition:opacity .45s var(--ease)}
+.splash .logo{width:96px;height:96px;color:var(--ink)}
+.splash p{margin:0;color:var(--mute);font-size:14px}
+.splash.saindo{opacity:0;pointer-events:none}
 .login{
   position:absolute; left:clamp(20px,4vw,56px); bottom:clamp(24px,7vh,72px); width:min(420px,calc(100vw - 40px));
   display:grid; gap:var(--s-4); transition:opacity var(--m-base),transform var(--m-base);
@@ -267,6 +296,38 @@ td.nm{font-weight:600;font-stretch:112%}
 td.nm span{display:inline-flex;align-items:center;gap:10px}
 .st-online{color:var(--ok)} .st-offline{color:var(--bad)} .st-warn{color:var(--amber)} .st-stale,.st-unknown,.st-disabled{color:var(--mute)}
 td .m{color:var(--mute)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.room3d.listing .alertas{display:none}  /* na lista, os problemas já ficam no topo da tabela */
+.ltools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:var(--s-4)}
+.lfiltros{display:inline-flex;gap:6px;flex-wrap:wrap}
+.lfiltros button{background:#0f1830;border:1px solid var(--line);color:var(--mute);border-radius:var(--r-pill);padding:6px 13px;cursor:pointer;font-weight:560;font-size:13.5px}
+.lfiltros button span{color:var(--dim);margin-left:6px;font-variant-numeric:tabular-nums}
+.lfiltros button:hover{color:var(--ink)}
+.lfiltros button[aria-pressed=true]{background:var(--raised);color:var(--ink);border-color:#41557c}
+.lfiltros button[data-f=prob][aria-pressed=true]{background:#3a1820;border-color:#6a2a33;color:#ffd0ca}
+.lbusca{width:min(280px,100%)}
+.ltab th button{background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}
+.ltab th button:hover{color:var(--ink)}
+.ltab th[aria-sort=ascending] button::after{content:" ↑"}
+.ltab th[aria-sort=descending] button::after{content:" ↓"}
+.ltab td small{display:block;color:var(--mute);font-size:12.5px;font-weight:400;margin-top:3px;font-family:var(--f-body)}
+.lt-img{width:112px;padding-right:0!important}
+.lt-img img,.lt-sem{display:block;width:96px;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#0a1222;border:1px solid #1c2a47}
+tr.problema td{background:#1a0d14}
+tr.problema td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+tr.pick.problema:hover td{background:#24111a}
+tr.grp td{padding:20px 12px 8px;color:var(--mute);font-size:12.5px;font-weight:650;border-bottom:1px solid var(--line)}
+tr.grp.bad td{color:#ff9d93}
+tr.grp:first-child td{padding-top:4px}
+.barra{width:64px;height:6px;border-radius:3px;background:#1c2a47;overflow:hidden;display:inline-block;vertical-align:middle;margin-right:8px}
+.barra i{display:block;height:100%;background:var(--ok)}
+.barra i.media{background:var(--amber)} .barra i.baixa{background:var(--bad)}
+.tv-on{color:var(--ok)} .tv-standby,.tv-off{color:var(--amber)}
+.btn.sm{padding:6px 11px;font-size:13px}
+.btn.fix{background:var(--bad);border-color:var(--bad);color:#2a0606;font-weight:700}
+.btn.fix:hover{background:#ff8a7f;border-color:#ff8a7f}
+.lt-acao{text-align:right;white-space:nowrap}
+.lvazio{text-align:center;color:var(--mute);padding:40px 12px!important}
 
 /* ---------- painel lateral ---------- */
 .panel{
@@ -448,10 +509,10 @@ details.fgroup.flat{padding-top:14px}
   table,tbody,tr,td{display:block}
   tr.pick{padding:10px 0;border-bottom:1px solid #1c2a47}
   td{border:0;padding:2px 4px}
-  td.ip,td.mon,td.disp{display:none}
+  .lt-img,.lt-tv,.ltab .disp,.lt-hora{display:none}
   .grid2{grid-template-columns:1fr}
   .readout{display:none}
-  .login{position:relative;left:auto;bottom:auto;margin:38vh auto 0;width:auto;padding:0 20px}
+  .login{position:relative;left:auto;bottom:auto;margin:max(47vh,370px) auto 0;width:auto;padding:0 20px}
   .login h1{font-size:34px}
   #room{overflow:auto}
   .credit{position:relative;bottom:auto;padding:28px 0 20px}
@@ -461,6 +522,11 @@ details.fgroup.flat{padding-top:14px}
 @media (max-width:520px){ .bad-chip .longo{display:none} .al-head span{display:none} }
 @media (max-width:520px){ .hud .status .cnt-label{display:none} .btn{padding:9px 12px} #btnNew{display:none} }
 .mviews{display:none;width:max-content;margin:0 auto}
+
+/* ---------- tipografia: títulos ---------- */
+.wide,.mark .word,.login h1,.al-head b,.plate b,.msg b,.empty b,td.nm>span,.p-head h2,.dlg h3,.prob-top h3,.pc-body h4,.prob-vazio b,.ctrl-top h3{font-family:var(--f-display);font-stretch:normal}
+.mark .word{letter-spacing:-.035em}
+.login h1{font-weight:720;letter-spacing:-.03em;font-size:var(--t-h1)}
 </style>
 </head>
 <body>
@@ -469,12 +535,16 @@ details.fgroup.flat{padding-top:14px}
 <div id="room" hidden>
   <canvas id="net" aria-hidden="true"></canvas>
   <div class="rtop">
-    <div class="mark"><span class="word"><svg class="logo" viewBox="0 0 120 120" aria-hidden="true"><g stroke="currentColor" stroke-width="7" stroke-linecap="round"><path d="M44 10 V22 M44 98 V110 M10 44 H22 M98 44 H110"/><path d="M60 10 V22 M60 98 V110 M10 60 H22 M98 60 H110"/><path d="M76 10 V22 M76 98 V110 M10 76 H22 M98 76 H110"/></g><rect x="26" y="26" width="68" height="68" rx="15" fill="none" stroke="currentColor" stroke-width="9"/><path d="M47 45 V61 a13 13 0 0 0 26 0 V45" fill="none" stroke="#f4ab3d" stroke-width="9.5" stroke-linecap="round"/></svg>Uptime</span><span class="sub">Central de controle</span></div>
+    <span></span>
     <div class="clock" aria-live="off"><span class="clock-l">Horário</span><b id="clock">--:--:--</b></div>
+  </div>
+  <div class="hero">
+    <svg class="logo logo-anim" viewBox="0 0 120 120" aria-hidden="true"><g stroke="currentColor" stroke-width="7" stroke-linecap="round" fill="none"><path class="pinos" pathLength="1" d="M44 10 V22 M44 98 V110 M10 44 H22 M98 44 H110"/><path class="pinos p2" pathLength="1" d="M60 10 V22 M60 98 V110 M10 60 H22 M98 60 H110"/><path class="pinos p3" pathLength="1" d="M76 10 V22 M76 98 V110 M10 76 H22 M98 76 H110"/></g><rect class="caixa" pathLength="1" x="26" y="26" width="68" height="68" rx="15" fill="none" stroke="currentColor" stroke-width="9"/><path class="u" pathLength="1" d="M47 45 V61 a13 13 0 0 0 26 0 V45" fill="none" stroke="#f4ab3d" stroke-width="9.5" stroke-linecap="round"/></svg>
+    <div><p class="brand" aria-label="Uptime">Uptime</p><p class="hero-sub">Central de controle dos painéis</p></div>
   </div>
   <form class="login" id="loginForm" novalidate>
     <h1>Entrar na central</h1>
-    <p class="lede">Os painéis da empresa, ao vivo, de qualquer lugar. Use o e-mail e a senha que o administrador criou para você.</p>
+    <p class="lede">Use o e-mail e a senha que o administrador criou para você.</p>
     <div class="loginbox">
       <div class="field"><label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required></div>
       <div class="field"><label for="pass">Senha</label><input id="pass" type="password" autocomplete="current-password" required></div>
@@ -487,10 +557,11 @@ details.fgroup.flat{padding-top:14px}
     <dt>Conexão</dt><dd><i class="lamp" id="rdTlsLamp"></i><span id="rdTls"></span></dd>
     <dt>Seu aparelho</dt><dd><span id="rdDev"></span></dd>
   </dl>
-  <div class="credit">Criado por Deivid M. Monteiro · versão 7.5</div>
+  <div class="credit" id="credit">Criado por Deivid M. Monteiro</div>
 </div>
 
 <!-- ============================ CENTRAL ============================ -->
+<div class="splash" id="splash" hidden role="status"><svg class="logo logo-anim" viewBox="0 0 120 120" aria-hidden="true"><g stroke="currentColor" stroke-width="7" stroke-linecap="round" fill="none"><path class="pinos" pathLength="1" d="M44 10 V22 M44 98 V110 M10 44 H22 M98 44 H110"/><path class="pinos p2" pathLength="1" d="M60 10 V22 M60 98 V110 M10 60 H22 M98 60 H110"/><path class="pinos p3" pathLength="1" d="M76 10 V22 M76 98 V110 M10 76 H22 M98 76 H110"/></g><rect class="caixa" pathLength="1" x="26" y="26" width="68" height="68" rx="15" fill="none" stroke="currentColor" stroke-width="9"/><path class="u" pathLength="1" d="M47 45 V61 a13 13 0 0 0 26 0 V45" fill="none" stroke="#f4ab3d" stroke-width="9.5" stroke-linecap="round"/></svg><p>Conectando aos painéis…</p></div>
 <div id="app" hidden>
   <header class="hud">
     <div class="mark"><span class="word"><svg class="logo" viewBox="0 0 120 120" aria-hidden="true"><g stroke="currentColor" stroke-width="7" stroke-linecap="round"><path d="M44 10 V22 M44 98 V110 M10 44 H22 M98 44 H110"/><path d="M60 10 V22 M60 98 V110 M10 60 H22 M98 60 H110"/><path d="M76 10 V22 M76 98 V110 M10 76 H22 M98 76 H110"/></g><rect x="26" y="26" width="68" height="68" rx="15" fill="none" stroke="currentColor" stroke-width="9"/><path d="M47 45 V61 a13 13 0 0 0 26 0 V45" fill="none" stroke="#f4ab3d" stroke-width="9.5" stroke-linecap="round"/></svg>Uptime</span><span class="sub">Central de controle</span></div>
@@ -540,8 +611,25 @@ details.fgroup.flat{padding-top:14px}
       <button class="btn primary" id="btnNewEmpty" hidden>Cadastrar o primeiro</button>
     </div></div>
     <div class="listview" id="listview" hidden>
-      <table>
-        <thead><tr><th>Painel</th><th>Tipo</th><th class="ip">Endereço IP</th><th class="mon">O que mostra</th><th>Situação</th><th class="disp">No ar (7 dias)</th><th>Última imagem</th></tr></thead>
+      <div class="ltools">
+        <div class="lfiltros" id="lFiltros" role="group" aria-label="Mostrar">
+          <button type="button" data-f="todos" aria-pressed="true">Todos<span></span></button>
+          <button type="button" data-f="prob" aria-pressed="false">Com problema<span></span></button>
+          <button type="button" data-f="vnc" aria-pressed="false">Computadores<span></span></button>
+          <button type="button" data-f="tv" aria-pressed="false">Com TV<span></span></button>
+        </div>
+        <input class="field-in lbusca" id="lBusca" type="search" placeholder="Buscar por nome ou IP" aria-label="Buscar painel por nome ou IP">
+      </div>
+      <table class="ltab">
+        <thead id="ltHead"><tr>
+          <th class="lt-img"><span class="sr">Imagem</span></th>
+          <th data-ord="nome" aria-sort="none"><button type="button">Painel</button></th>
+          <th data-ord="sit" aria-sort="none"><button type="button">Situação</button></th>
+          <th class="lt-tv">TV</th>
+          <th class="disp" data-ord="disp" aria-sort="none"><button type="button">No ar (7 dias)</button></th>
+          <th class="lt-hora" data-ord="img" aria-sort="none"><button type="button">Última imagem</button></th>
+          <th class="lt-acao"><span class="sr">Ações</span></th>
+        </tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -738,7 +826,7 @@ details.fgroup.flat{padding-top:14px}
       <button class="btn" type="button" data-key="right" aria-label="Seta para a direita">→</button>
       <button class="btn danger" type="button" data-key="alt-f4">Fechar janela (Alt+F4)</button>
     </div>
-    <p class="ctrl-hint">Com o selo "Tempo real", cada clique chega ao computador em menos de 1 segundo e a tela muda sozinha. Sem ele, uma ação por vez.</p>
+    <p class="ctrl-hint">Com o selo "Tempo real", a tela nova aparece assim que o computador muda, e o tempo de cada resposta aparece abaixo da tela. Sem ele, a central faz uma ação por vez e espera a imagem nova.</p>
   </div>
 </dialog>
 
@@ -749,7 +837,8 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "7.7 (03/12)";
+const VERSAO = "7.9 (03/12)";
+try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
 const SUPABASE_ANON_KEY = CFG.key || "COLE_AQUI_A_PUBLISHABLE_KEY";
@@ -792,12 +881,12 @@ const Net = (() => {
     cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   function P(p){
-    const narrow = W < 900, cx = narrow ? W / 2 : W * 0.64, cy = narrow ? H * 0.2 : H * 0.44;
+    const narrow = W < 900, cx = narrow ? W / 2 : W * 0.64, cy = narrow ? H * 0.32 : H * 0.44;  // no celular, a cena fica entre a marca e o login
     const c = Math.cos(theta), s = Math.sin(theta);
     const x = p.x * c - p.z * s, z = p.x * s + p.z * c, y = p.y - 95;
     const e = 0.38 + py * 0.05, ce = Math.cos(e), se = Math.sin(e);
     const y2 = y * ce + z * se, z2 = -y * se + z * ce + 1450 / zoom; // câmera acima, olhando para baixo
-    const f = Math.min(W * (narrow ? 1.28 : 1.12), H * 1.5) * 1.12;
+    const f = Math.min(W * (narrow ? 0.98 : 1.12), H * 1.5) * 1.12;
     return { x: cx + f * (x + px * 40) / z2, y: cy - f * y2 / z2, z: z2, k: f / z2 };
   }
   const depthA = z => Math.max(.22, Math.min(1, 2.1 - z / 1300));
@@ -1150,23 +1239,63 @@ function select(id, center = true){
 })();
 
 /* ---------- lista e painel lateral ---------- */
+let lFiltro = "todos", lBusca = "", lOrdem = { k: null, dir: 1 };
+try { lFiltro = localStorage.getItem("uptime_filtro") || "todos"; } catch (e) {}
+const TV_CURTO = { on: "Ligada", standby: "Em espera", off: "Desligada" };
+const temTv = d => d.kind === "tv" || !!d.tv_address;
+function linhaLista(d){
+  const [st, label] = stateOf(d), c = urlCache[d.id], th = c && c.thumb, na = noAr7.porId[d.id], prob = problema(d);
+  const fx = prob ? correcao(d) : null, at = prob && desde[d.id] && desde[d.id].at;
+  const tvs = d.kind === "tv" ? d.tv_status : d.tv_address ? d.tv_status : null;
+  const acao = fx ? `<button class="btn sm fix" type="button" data-lfix="${fx.act}" data-id="${d.id}">${fx.txt}</button>`
+    : isAdmin() && d.kind === "vnc" && d.has_vnc && d.status === "online" ? `<button class="btn sm" type="button" data-lfix="control" data-id="${d.id}">Controlar</button>` : "";
+  const disp = na ? `<span class="barra"><i class="${na.frac < .9 ? "baixa" : na.frac < .99 ? "media" : ""}" style="width:${Math.round(na.frac * 100)}%"></i></span>${pct(na.frac)}${na.quedas ? `<small>${na.quedas} ${na.quedas === 1 ? "queda" : "quedas"}</small>` : ""}` : "…";
+  return `<tr class="pick${d.id === selId ? " sel" : ""}${prob ? " problema" : ""}" data-id="${d.id}" tabindex="0">
+    <td class="lt-img">${th ? `<img src="${esc(th)}" alt="" loading="lazy">` : `<span class="lt-sem"></span>`}</td>
+    <td class="nm"><span><i class="lamp ${st}"></i>${esc(d.name)}</span><small>${esc(typeLabel(d))}, ${esc(d.address ? d.address + (d.port ? ":" + d.port : "") : "sem IP")}</small></td>
+    <td><span class="st-${st}">${label}</span>${at ? `<small>${esc(desdeTxt(at))}</small>` : ""}</td>
+    <td class="lt-tv">${tvs ? `<span class="tv-${tvs}">${TV_CURTO[tvs] || "Sem leitura"}</span>` : temTv(d) ? `<span class="dim">Sem leitura</span>` : `<span class="dim">Sem TV</span>`}</td>
+    <td class="disp">${disp}</td>
+    <td class="lt-hora"><span class="m">${d.shot_at ? ha(d.shot_at) : "Nunca"}</span></td>
+    <td class="lt-acao">${acao}</td></tr>`;
+}
 function renderList(){
-  const ordem = devices.slice().sort((a, b) => problema(b) - problema(a));
-  $("#rows").innerHTML = ordem.map(d => {
-    const [st, label] = stateOf(d);
-    return `<tr class="pick${d.id === selId ? " sel" : ""}${problema(d) ? " problema" : ""}" data-id="${d.id}" tabindex="0">
-      <td class="nm"><span><i class="lamp ${st}"></i>${esc(d.name)}</span></td>
-      <td>${esc(typeLabel(d))}</td>
-      <td class="ip"><span class="m">${esc(d.address || "Sem IP")}${d.port ? ":" + d.port : ""}</span></td>
-      <td class="mon">${esc(d.monitor_name || "")}</td>
-      <td class="st-${st}">${label}</td>
-      <td class="disp">${noAr7.porId[d.id] ? `${pct(noAr7.porId[d.id].frac)}${noAr7.porId[d.id].quedas ? ` <span class="dim">(${noAr7.porId[d.id].quedas} ${noAr7.porId[d.id].quedas === 1 ? "queda" : "quedas"})</span>` : ""}` : "…"}</td>
-      <td><span class="m">${when(d.shot_at)}</span></td></tr>`;
-  }).join("");
+  const n = { todos: devices.length, prob: devices.filter(problema).length, vnc: devices.filter(d => d.kind !== "tv").length, tv: devices.filter(temTv).length };
+  $$("#lFiltros [data-f]").forEach(b => { b.setAttribute("aria-pressed", String(b.dataset.f === lFiltro)); b.querySelector("span").textContent = n[b.dataset.f]; });
+  const q = lBusca.trim().toLowerCase();
+  const lista = devices.filter(d => lFiltro === "todos" || (lFiltro === "prob" ? problema(d) : lFiltro === "vnc" ? d.kind !== "tv" : temTv(d)))
+    .filter(d => !q || `${d.name} ${d.address || ""} ${d.monitor_name || ""}`.toLowerCase().includes(q));
+  const val = { nome: d => d.name.toLowerCase(), sit: d => stateOf(d)[1], disp: d => noAr7.porId[d.id] ? noAr7.porId[d.id].frac : 2, img: d => d.shot_at ? +new Date(d.shot_at) : 0 };
+  if (lOrdem.k) lista.sort((a, b) => { const x = val[lOrdem.k](a), y = val[lOrdem.k](b); return (x < y ? -1 : x > y ? 1 : 0) * lOrdem.dir; });
+  else lista.sort((a, b) => problema(b) - problema(a) || a.name.localeCompare(b.name, "pt-BR"));
+  $$("#ltHead [data-ord]").forEach(th => th.setAttribute("aria-sort", lOrdem.k === th.dataset.ord ? (lOrdem.dir > 0 ? "ascending" : "descending") : "none"));
+  let html;
+  if (!lista.length) html = `<tr><td colspan="7" class="lvazio">${q ? `Nenhum painel com “${esc(lBusca.trim())}”.` : lFiltro === "prob" ? "Nenhum painel com problema agora." : "Nenhum painel neste filtro."}</td></tr>`;
+  else if (!lOrdem.k && lFiltro !== "prob") {
+    const p = lista.filter(problema), o = lista.filter(d => !problema(d));
+    html = (p.length ? `<tr class="grp bad"><td colspan="7">Precisa de atenção (${p.length})</td></tr>${p.map(linhaLista).join("")}` : "")
+      + (o.length ? `<tr class="grp"><td colspan="7">${p.length ? "Sem alerta" : "Painéis"} (${o.length})</td></tr>${o.map(linhaLista).join("")}` : "");
+  } else html = lista.map(linhaLista).join("");
+  if ($("#rows")._html !== html) { $("#rows").innerHTML = html; $("#rows")._html = html; }
   if (view === "list") calcularNoAr7();
 }
-$("#rows").addEventListener("click", e => { const r = e.target.closest("tr.pick"); if (r) { select(r.dataset.id, false); if (innerWidth <= 900) $("#panel").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); } });
-$("#rows").addEventListener("keydown", e => { if (e.key === "Enter") e.target.closest("tr.pick")?.click(); });
+$("#lFiltros").addEventListener("click", e => {
+  const b = e.target.closest("[data-f]"); if (!b) return;
+  lFiltro = b.dataset.f; try { localStorage.setItem("uptime_filtro", lFiltro); } catch (er) {}
+  renderList();
+});
+$("#lBusca").addEventListener("input", e => { lBusca = e.target.value; renderList(); });
+$("#ltHead").addEventListener("click", e => {
+  const th = e.target.closest("[data-ord]"); if (!th) return;
+  const k = th.dataset.ord;
+  // 1º clique: crescente; 2º: decrescente; 3º: volta à ordem padrão (problemas primeiro)
+  lOrdem = lOrdem.k !== k ? { k, dir: 1 } : lOrdem.dir > 0 ? { k, dir: -1 } : { k: null, dir: 1 };
+  renderList();
+});
+$("#rows").addEventListener("click", e => {
+  const fx = e.target.closest("[data-lfix]"); if (fx) { e.stopPropagation(); return acaoRapida(fx.dataset.lfix, fx.dataset.id, fx); }
+  const r = e.target.closest("tr.pick"); if (r) { select(r.dataset.id, false); if (innerWidth <= 900) $("#panel").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth" }); } });
+$("#rows").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("tr.pick")) e.target.click(); });
 
 function renderPanel(){
   pingLive();
@@ -1273,20 +1402,41 @@ const KE_PC = ["pc_on", "pc_off"], KE_TV = ["tv_on", "tv_off", "tv_standby"];
 const noAr = {}, noAr7 = { t: 0, porId: {} };
 const pct = x => x >= 0.99995 ? "100%" : (Math.floor(x * 1000) / 10).toLocaleString("pt-BR") + "%";
 // "primeiro" = primeiro registro do painel no histórico: antes dele não há como saber, então não conta.
-function foraDoAr(evs, ehTv, inicio, fim, primeiro){
+function foraDoAr(evs, ehTv, inicio, fim, primeiro, janelas){
   if (primeiro) inicio = Math.max(inicio, primeiro);
   const desl = k => ehTv ? k !== "tv_on" : k === "pc_off";
   const lista = evs.filter(e => { const t = +new Date(e.at); return t >= inicio && t <= fim; });
-  let caiu = lista.length ? !desl(lista[0].kind) : false;  // se o primeiro registro é "ligou", estava fora antes
-  let t = inicio, fora = 0, quedas = 0;
+  // trechos fora do ar; se o primeiro registro é "ligou", estava fora desde o início
+  const baixas = []; let ini = lista.length && !desl(lista[0].kind) ? inicio : null;
   for (const e of lista) {
-    const te = +new Date(e.at);
-    if (caiu) fora += te - t;
-    if (desl(e.kind) && !caiu) quedas++;
-    caiu = desl(e.kind); t = te;
+    const te = +new Date(e.at), d = desl(e.kind);
+    if (d && ini === null) ini = te; else if (!d && ini !== null) { baixas.push([ini, te]); ini = null; }
   }
-  if (caiu) fora += fim - t;
-  return { frac: fim > inicio ? 1 - fora / (fim - inicio) : 1, quedas, fora };
+  if (ini !== null) baixas.push([ini, fim]);
+  // com horário automático, a TV só conta no horário em que deveria estar ligada
+  const jan = (janelas || [[inicio, fim]]).map(([a, b]) => [Math.max(a, inicio), Math.min(b, fim)]).filter(([a, b]) => b > a);
+  const total = jan.reduce((t, [a, b]) => t + b - a, 0);
+  let fora = 0, quedas = 0;
+  for (const [s0, e0] of baixas) {
+    let dentro = false;
+    for (const [a, b] of jan) { const o = Math.min(e0, b) - Math.max(s0, a); if (o > 0) fora += o; if (s0 >= a && s0 < b) dentro = true; }
+    if (dentro && s0 > inicio) quedas++;
+  }
+  return { frac: total > 0 ? 1 - fora / total : 1, quedas, fora };
+}
+let horario = null;  // horário automático das TVs (tabela settings)
+function janelasTv(inicio, fim){
+  if (!horario || !horario.tv_auto || !horario.tv_on_at || !horario.tv_off_at) return null;
+  const dias = (horario.tv_days || "1,2,3,4,5").split(",").map(Number);
+  const [h1, m1] = horario.tv_on_at.split(":").map(Number), [h2, m2] = horario.tv_off_at.split(":").map(Number);
+  const out = [], d = new Date(inicio); d.setHours(0, 0, 0, 0);
+  for (; +d < fim; d.setDate(d.getDate() + 1)) {
+    if (!dias.includes(d.getDay() || 7)) continue;
+    const a = new Date(d), b = new Date(d); a.setHours(h1, m1, 0, 0); b.setHours(h2, m2, 0, 0);
+    if (+b <= +a) b.setDate(b.getDate() + 1);  // desliga depois da meia-noite
+    out.push([+a, +b]);
+  }
+  return out;
 }
 async function calcularNoAr(d){
   noAr[d.id] = { ...(noAr[d.id] || {}), t: Date.now() };
@@ -1299,10 +1449,12 @@ async function calcularNoAr(d){
   if (error) { noAr[d.id] = { t: Date.now(), txt: "Disponível depois de rodar o atualizacao_01-12.sql" }; return renderPanel(); }
   const primeiro = pri && pri[0] ? +new Date(pri[0].at) : agora;
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-  const h = foraDoAr(data, ehTv, Math.max(+hoje, criado), agora, primeiro), s7 = foraDoAr(data, ehTv, Math.max(agora - 7 * 864e5, criado), agora, primeiro), s30 = foraDoAr(data, ehTv, ini30, agora, primeiro);
+  const jan = ehTv ? janelasTv(ini30, agora) : null;
+  const h = foraDoAr(data, ehTv, Math.max(+hoje, criado), agora, primeiro, jan), s7 = foraDoAr(data, ehTv, Math.max(agora - 7 * 864e5, criado), agora, primeiro, jan), s30 = foraDoAr(data, ehTv, ini30, agora, primeiro, jan);
   const quedas = s7.quedas ? ` · ${s7.quedas} ${s7.quedas === 1 ? "queda" : "quedas"} em 7 dias` : "";
   const curto = agora - primeiro < 7 * 864e5 ? ` (contando desde ${new Date(primeiro).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })})` : "";
-  noAr[d.id] = { t: Date.now(), txt: `Hoje ${pct(h.frac)} · 7 dias ${pct(s7.frac)} · 30 dias ${pct(s30.frac)}${quedas}${curto}` };
+  const soHorario = jan ? ` (conta só das ${horario.tv_on_at} às ${horario.tv_off_at}, o horário em que a TV deve ficar ligada)` : "";
+  noAr[d.id] = { t: Date.now(), txt: `Hoje ${pct(h.frac)} · 7 dias ${pct(s7.frac)} · 30 dias ${pct(s30.frac)}${quedas}${curto}${soHorario}` };
   if (selId === d.id) renderPanel();
 }
 async function calcularNoAr7(){
@@ -1315,7 +1467,7 @@ async function calcularNoAr7(){
   devices.forEach(d => {
     const doPainel = data.filter(e => e.device_id === d.id), ehTv = d.kind === "tv";
     const evs = doPainel.filter(e => (ehTv ? KE_TV : KE_PC).includes(e.kind));
-    noAr7.porId[d.id] = foraDoAr(evs, ehTv, Math.max(ini, d.created_at ? +new Date(d.created_at) : 0), agora, doPainel.length ? +new Date(doPainel[0].at) : agora);
+    noAr7.porId[d.id] = foraDoAr(evs, ehTv, Math.max(ini, d.created_at ? +new Date(d.created_at) : 0), agora, doPainel.length ? +new Date(doPainel[0].at) : agora, ehTv ? janelasTv(ini, agora) : null);
   });
   renderList();
 }
@@ -1378,8 +1530,8 @@ function dicaDe(d){
   if (/TVs? .*desligada|^TV desligada|TVs desligadas/.test(label)) return "O computador está ligado, mas a TV dele está desligada. Ligue pela central; se não ligar em 3 minutos, o histórico mostra o motivo.";
   if (label === "TV fora da página") return "A TV está ligada, mas mostrando outro aplicativo ou entrada HDMI. Mande abrir a página de novo.";
   if (label === "Tela fora do normal") return "A tela está diferente da tela de referência. Confira a imagem e corrija pelo Controlar.";
-  if (d.kind === "tv") return "A Smart TV não responde: está desligada da tomada, sem Wi‑Fi ou em espera profunda. Tente ligar pela central.";
-  return "O computador não responde na rede. Confira se ele está ligado e com o cabo de rede conectado.";
+  if (d.kind === "tv") return "A Smart TV não responde. Ela pode estar fora da tomada, sem Wi‑Fi ou em espera profunda. Tente ligar pela central.";
+  return "O computador não responde na rede. Confira se ele está ligado e com o cabo de rede no lugar.";
 }
 $("#alRow").addEventListener("click", e => {
   const ci = e.target.closest("[data-ciente]"); if (ci) return marcarCiente(ci.dataset.ciente);
@@ -1418,7 +1570,7 @@ function renderProb(forcar){
   if (!$("#dlgProb").open && !forcar) return;
   const lista = devices.filter(problema);
   $("#probTitulo").textContent = lista.length ? `${lista.length} ${lista.length === 1 ? "painel" : "painéis"} com problema` : "Nenhum painel com problema";
-  $("#probSub").textContent = lista.length ? "O botão vermelho resolve o mais comum de cada um. Esta tela se atualiza sozinha." : "";
+  $("#probSub").textContent = lista.length ? "O botão vermelho faz a correção mais comum para cada problema. A janela se atualiza quando um painel muda." : "";
   const html = lista.length ? lista.map(d => {
     const [st, label] = stateOf(d), c = urlCache[d.id], img = c && (c.full || c.thumb), fx = correcao(d);
     const at = desde[d.id] && desde[d.id].at, h = (probHist[d.id] || {}).rows || [];
@@ -1473,6 +1625,10 @@ function diffStates(first){
   });
 }
 async function load(first = false){
+  try {  // horário das TVs: só para a conta de "tempo no ar"; se falhar, a central segue sem ele
+    sb.from("settings").select("tv_auto,tv_on_at,tv_off_at,tv_days").eq("id", 1).limit(1)
+      .then(({ data: h }) => { if (h && h[0]) horario = h[0]; }, () => {});
+  } catch (e) {}
   const { data, error } = await sb.from("devices").select("*").order("name");
   if (error) return toast("Não foi possível carregar os painéis: " + error.message);
   devices = data || [];
@@ -1841,6 +1997,7 @@ $("#horarioForm").addEventListener("submit", async e => {
   if ($("#hAuto").checked && on === off) return $("#hErr").textContent = "Os horários de ligar e desligar precisam ser diferentes.";
   const { error } = await sb.from("settings").upsert({ id: 1, tv_auto: $("#hAuto").checked, tv_on_at: on, tv_off_at: off, tv_days: dias.join(","), updated_at: new Date().toISOString() });
   if (error) return $("#hErr").textContent = "Não foi salvo: " + error.message;
+  horario = { tv_auto: $("#hAuto").checked, tv_on_at: on, tv_off_at: off, tv_days: dias.join(",") }; noAr7.t = 0;
   $("#dlgHorario").close(); toast($("#hAuto").checked ? "Horário salvo. " + $("#hHint").textContent : "Horário automático desligado.");
   logEvent($("#hAuto").checked ? `Horário das TVs: liga ${on}, desliga ${off}` : "Horário automático das TVs desligado");
 });
@@ -2062,6 +2219,8 @@ $("#loginForm").addEventListener("submit", async e => {
   setTimeout(() => start(data.user), reduceMotion ? 0 : 750);
 });
 async function start(user){
+  const splash = $("#splash"), t0 = Date.now();
+  splash.hidden = false; splash.classList.remove("saindo");
   const { data } = await sb.from("profiles").select("*").eq("id", user.id).single();
   me = data || { id: user.id, email: user.email, role: "operator" };
   Net.stop(); clearInterval(clockT);
@@ -2071,6 +2230,9 @@ async function start(user){
   let v = "wall"; try { v = localStorage.getItem("uptime_view") || "wall"; } catch (e) {}
   view = v; $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
   await load(true); setView(view);
+  // deixa o chip quase terminar de se desenhar; se os painéis demoraram mais que isso, some na hora
+  setTimeout(() => { splash.classList.add("saindo"); setTimeout(() => { splash.hidden = true; }, 460); },
+    reduceMotion ? 0 : Math.max(0, 1500 - (Date.now() - t0)));
   // tempo real: aplica a linha que mudou, sem baixar a lista inteira de novo (economiza tráfego)
   sb.channel("devices").on("postgres_changes", { event: "*", schema: "public", table: "devices" }, applyChange)
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "device_events" }, novoEvento).subscribe();
