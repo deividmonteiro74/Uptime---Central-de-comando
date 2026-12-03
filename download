@@ -1,0 +1,15 @@
+# Segredos e arquivos locais do agente: NUNCA subir
+agent/.env
+agent/cofre.dat
+agent/cofre.dat.tmp
+agent/credenciais.json
+agent/sessao_plataforma*.json
+agent/tokens_tv/
+agent/tmp_shot.png
+__pycache__/
+*.pyc
+agent/agente.log*
+agent/tmp_rt_*.png
+agent/tmp_rt_*.bmp
+agent/temp/
+agent/*.anterior
