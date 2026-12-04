@@ -51,6 +51,7 @@ def _intervalo(nome, novo, antigo):
 
 CHECK_EVERY = int(_intervalo("CHECK_INTERVAL", 20, 30))        # testar a conexão de cada painel
 SHOT_EVERY = int(_intervalo("SHOT_INTERVAL", 30, 90))          # capturar a tela dos VNC
+VERSAO_AGENTE = "8.5"  # sobe junto com o versao.json a cada versão
 PREVIEW_EVERY = int(os.environ.get("PREVIEW_INTERVAL", 180))   # prévia das TVs
 COMMAND_EVERY = float(_intervalo("COMMAND_INTERVAL", 2, 4))   # procurar comandos da central
 DEVICES_EVERY = int(os.environ.get("DEVICES_INTERVAL", 60))    # reler a lista de painéis
@@ -181,7 +182,10 @@ def esta_online(d):
             return True
         return ping_ok(d["address"]) or any(tcp_ok(d["address"], p) for p in PORTAS_PC)
     portas = ([d["port"]] if d.get("port") else [5900]) if d["kind"] == "vnc" else tvs.portas_da_tv(d)
-    return any(tcp_ok(d["address"], p) for p in portas)
+    if any(tcp_ok(d["address"], p) for p in portas):
+        return True
+    # Smart TV no Wi-Fi às vezes demora a atender: antes de dizer que caiu, tenta um ping
+    return d["kind"] == "tv" and ping_ok(d["address"])
 
 
 def tem_tv(d):
@@ -781,7 +785,13 @@ def assistidos(devs):
             except Exception:
                 _assistidos_cache["linhas"] = []
     rapido = {x["device_id"]: bool(x.get("fast")) for x in _assistidos_cache["linhas"]}
+    _previas_olhadas.clear()
+    _previas_olhadas.update(d["id"] for d in devs if d["id"] in rapido and d["kind"] in ("tv", "pc"))
     return [(d, rapido[d["id"]]) for d in devs if d["id"] in rapido and d["kind"] == "vnc"]
+
+
+_previas_olhadas = set()  # Smart TVs e PCs sem VNC abertos na central agora: prévia a cada PREVIA_OLHADA s
+PREVIA_OLHADA = 25
 
 
 _rapidos = set()  # ids com a janela Controlar aberta agora
@@ -948,7 +958,7 @@ def _insistir(d):
                     avisar_tv(d, campo, "on", m)
                     continue
                 resto.append((campo, host, marca, mac, porta))
-                if mac:
+                if mac or st == "standby":
                     tvs.ligar(host, marca, mac, st)
             except Exception as e:
                 log(f"[{d['name']}] insistindo para ligar {nome_tv(d, campo)}: {e}")
@@ -1003,10 +1013,11 @@ def marcar_referencia(d):
 # A central publica agent/versao.json com o código (sha256) de cada arquivo. Se algum mudou, o agente baixa,
 # confere o código, troca os arquivos e reinicia sozinho (o INICIAR_AGENTE.bat abre de novo na hora).
 ARQUIVOS_AGENTE = ("agent.py", "tvs.py", "cofre.py", "plataforma.py", "requirements.txt")
-_atualizacao = {"t": time.time() - 1740, "avisou": False, "erro": None, "ok": False}  # 1ª conferência 1 min depois de abrir
+_atualizacao = {"t": time.time() - 240, "avisou": False, "erro": None, "ok": False}  # 1ª conferência 1 min depois de abrir
 
 
 def _aviso_atualizacao(msg):
+    _atualizacao["erro_agora"] = msg  # vai para a central também
     if _atualizacao["erro"] != msg:  # o mesmo problema só aparece uma vez
         _atualizacao["erro"] = msg
         log(msg)
@@ -1021,14 +1032,37 @@ def _sha(caminho):
 
 
 def atualizar_agente():
-    """Confere a cada 30 min se há versão nova na central. Devolve True se trocou arquivos (é preciso reiniciar)."""
-    if time.time() - _atualizacao["t"] < 1800:
+    """Confere a cada 5 min se há versão nova na central. Devolve True se trocou arquivos (é preciso reiniciar).
+    O resultado vai para a central (agent_keys.update_msg), que mostra o aviso para quem estiver olhando."""
+    if time.time() - _atualizacao["t"] < 300:
         return False
     _atualizacao["t"] = time.time()
+    _atualizacao["erro_agora"] = None
+    try:
+        return _atualizar_agente()
+    finally:
+        publicar_estado_agente(_atualizacao.get("erro_agora"))
+
+
+def publicar_estado_agente(msg=None, inicio=False):
+    """Conta para a central a versão deste agente e o resultado da última conferência de atualização."""
+    dados = {"agent_version": VERSAO_AGENTE, "update_msg": msg, "update_checked_at": now()}
+    if inicio:
+        dados["agent_started_at"] = now()
+    try:
+        rest("PATCH", "agent_keys?id=eq.1", json=dados)
+    except Exception as e:
+        if not _atualizacao.get("avisou_sql"):
+            _atualizacao["avisou_sql"] = True
+            log(f"A central ainda não mostra a versão do agente (rode o supabase/atualizacao_03-12.sql): {e}")
+
+
+def _atualizar_agente():
     if not SITE_URL:
         if not _atualizacao["avisou"]:
             _atualizacao["avisou"] = True
             log("Dica: coloque SITE_URL=https://endereço-da-central no .env para o agente se atualizar sozinho.")
+        _atualizacao["erro_agora"] = "Falta o SITE_URL no .env do PC da empresa; sem ele o agente não se atualiza sozinho."
         return False
     if not (SITE_URL.startswith("https://") or SITE_URL.startswith("http://127.0.0.1")):
         _aviso_atualizacao(f"Atualização: o SITE_URL do .env precisa começar com https:// (está: {SITE_URL}).")
@@ -1073,6 +1107,7 @@ def atualizar_agente():
             os.replace(destino, destino + ".anterior")  # guarda a versão anterior, por segurança
         os.replace(destino + ".novo", destino)
     log(f"Agente atualizado para a versão {info.get('versao', '?')} ({', '.join(novos)}). Reiniciando...")
+    _atualizacao["erro_agora"] = None
     return True
 
 
@@ -1414,6 +1449,13 @@ def executar_comando(c, d):
             raise RuntimeError("Painel desabilitado.")
         if c["action"] == "check":
             res = "Conexão OK." if check(d) else "Sem conexão."
+            for campo, host, marca, mac, _ in tvs.alvos(d):  # com TV: grava um diagnóstico completo no histórico
+                try:
+                    diag = tvs.diagnostico(host, marca, mac)
+                    evento(d, "action", f"Diagnóstico da {nome_tv(d, campo)}: {diag}")
+                    res += f" {nome_tv(d, campo)}: diagnóstico gravado no histórico."
+                except Exception as e:
+                    res += f" Não consegui diagnosticar a {nome_tv(d, campo)}: {e}"
         elif c["action"] == "open_tv":
             res = abrir_tv(d)
         elif c["action"] == "tv_on":
@@ -1472,8 +1514,9 @@ def main():
     if ja_rodando():
         print("O agente já está rodando neste PC (talvez minimizado na barra de tarefas). Esta janela pode ser fechada.")
         raise SystemExit(3)
-    log("Agente Uptime iniciado. Ctrl+C para parar.")
+    log(f"Agente Uptime {VERSAO_AGENTE} iniciado. Ctrl+C para parar.")
     limpar_temporarios()
+    publicar_estado_agente(inicio=True)
     try:
         n = cofre.importar_legado()
         if n:
@@ -1668,7 +1711,9 @@ def main():
 
             # 3) uma captura por volta (a mais atrasada), para os botões da central responderem rápido
             def intervalo(d):
-                return SHOT_EVERY if d["kind"] == "vnc" else PREVIEW_EVERY
+                if d["kind"] == "vnc":
+                    return SHOT_EVERY
+                return PREVIA_OLHADA if d["id"] in _previas_olhadas else PREVIEW_EVERY
 
             candidatos = [d for d in devs
                           if (d["kind"] == "vnc" and status_ant.get(d["id"]) and tem_senha(d))

@@ -105,24 +105,67 @@ def mac_lg(host):
         return None
 
 
+def _info_samsung(host, tentativas=2):
+    """Dados da Samsung pela API da porta 8001. O Wi-Fi da TV às vezes demora a responder: tenta 2 vezes."""
+    import requests
+    for i in range(tentativas):
+        try:
+            return requests.get(f"http://{host}:8001/api/v2/", timeout=4 + 2 * i).json().get("device", {})
+        except Exception:
+            pass
+    return None
+
+
 def estado(host, marca):
     """Devolve ("on" | "standby" | "off", mac ou None).
     standby = a TV responde na rede, mas a tela está apagada (Samsung 2018 em diante informa isso)."""
     if not host:
         return "off", None
     if marca != "lg":
-        try:
-            import requests
-            info = requests.get(f"http://{host}:8001/api/v2/", timeout=3).json().get("device", {})
+        info = _info_samsung(host)
+        if info is not None:
             mac = (info.get("wifiMac") or "").lower() or None
+            if (info.get("networkType") or "").lower() == "wired" and mesma_rede(host):
+                mac = mac_do_ip(host) or mac  # TV no cabo: o wifiMac não serve para ligar pela rede
             ps = (info.get("PowerState") or "on").lower()
             return ("on" if ps == "on" else "standby"), mac
-        except Exception:
-            if marca == "samsung":
-                return ("on" if _porta(host, 8002) else "off"), None
+        if marca == "samsung":
+            # a API não respondeu: se as portas da TV ainda atendem, ela está ligada na rede
+            return ("on" if _porta(host, 8002, 4) or _porta(host, 8001, 4) else "off"), None
     if marca == "lg":
         return ("on" if _porta(host, 3001) or _porta(host, 3000) else "off"), None
     return ("on" if _ping(host) else "off"), None
+
+
+def diagnostico(host, marca, mac_salvo=None):
+    """Texto com tudo o que o agente consegue ver da TV, para descobrir por que ela não liga ou acusa erro."""
+    partes = [f"IP {host}"]
+    locais = sorted(redes_locais())
+    partes.append(f"PC do agente em {', '.join(locais) or '?'} ({'mesma rede' if mesma_rede(host) else 'OUTRA rede'})")
+    portas = [p for p in (8001, 8002, 9197, 3000, 3001) if _porta(host, p, 3)]
+    partes.append("portas abertas: " + (", ".join(map(str, portas)) or "nenhuma"))
+    if marca != "lg":
+        info = _info_samsung(host, 3)
+        if info is None:
+            partes.append("API da Samsung (porta 8001) não respondeu")
+        else:
+            partes.append(f"modelo {info.get('modelName') or '?'}, estado {info.get('PowerState') or 'não informa'}, "
+                          f"rede {info.get('networkType') or '?'}, MAC {info.get('wifiMac') or '?'}")
+            if mac_salvo and info.get("wifiMac") and mac_salvo.lower() != info["wifiMac"].lower():
+                partes.append(f"ATENÇÃO: MAC guardado ({mac_salvo}) é diferente do informado pela TV")
+        vis = [(app, _info_app(host, app)) for app in NAVEGADORES_SAMSUNG]
+        partes.append("navegadores: " + ", ".join(
+            f"{'antigo' if a == 'org.tizen.browser' else 'Internet'} " +
+            ("não instalado/não responde" if j is None else ("na tela" if j.get("visible") else "fora da tela"))
+            for a, j in vis))
+        partes.append("autorizada: " + ("sim" if os.path.exists(_arquivo_token("samsung", host) + ".txt") else "não"))
+    else:
+        partes.append("autorizada: " + ("sim" if os.path.exists(_arquivo_token("lg", host) + ".json") else "não"))
+    if mesma_rede(host):
+        arp = mac_do_ip(host)
+        partes.append(f"MAC na tabela da rede: {arp or 'não aparece'}")
+    partes.append(f"MAC guardado para ligar: {mac_salvo or 'nenhum'}")
+    return "; ".join(partes) + "."
 
 
 # ---------------- o que está na frente da TV ----------------
@@ -204,17 +247,24 @@ def enviar_wol(host, mac, vezes=3):
             s.close()
 
 
+_tecla_ligar = {}  # host -> hora do último botão de ligar apertado
+
+
 def ligar(host, marca, mac, st=None):
-    """Wake-on-LAN. A TV precisa estar com 'ligar pela rede / pelo celular' ativado."""
+    """Wake-on-LAN (a TV precisa estar com 'ligar pela rede / pelo celular' ativado). Samsung em espera
+    que ainda responde na rede também recebe o botão de ligar, mas no máximo uma vez a cada 25 s:
+    o mesmo botão desliga, e apertar de novo enquanto ela está acendendo a apagaria."""
     if st is None:
         st, _ = estado(host, marca)
     if st == "on":
         return "A TV já está ligada."
-    if not mac:
+    if not mac and not (marca == "samsung" and st == "standby"):
         raise RuntimeError("Ainda não sei o endereço físico (MAC) desta TV. Ligue-a uma vez pelo controle "
                            "com o agente rodando: ele aprende sozinho e da próxima vez já liga pela central.")
-    enviar_wol(host, mac)
-    if marca == "samsung" and st == "standby":  # em espera: responde na rede e aceita o botão de ligar
+    if mac:
+        enviar_wol(host, mac)
+    if marca == "samsung" and st == "standby" and time.time() - _tecla_ligar.get(host, 0) >= 25:
+        _tecla_ligar[host] = time.time()
         try:
             _samsung_tecla(host, "KEY_POWER")
         except Exception:
