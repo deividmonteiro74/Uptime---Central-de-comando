@@ -1,4 +1,4 @@
--- Uptime - Central de Controle · esquema do Supabase (v3)
+-- Uptime - Central de Controle · esquema do Supabase (v6)
 -- Cole tudo no SQL Editor do Supabase e clique em Run.
 -- Pode rodar de novo por cima da versão anterior: só acrescenta o que falta e não apaga dados.
 
@@ -54,6 +54,10 @@ create table if not exists public.devices (
   created_at timestamptz default now()
 );
 
+-- Tipos aceitos: vnc (foto da tela), pc (só IP; prévia da página, se houver), tv
+alter table public.devices drop constraint if exists devices_kind_check;
+alter table public.devices add constraint devices_kind_check check (kind in ('vnc','pc','tv'));
+
 -- Novos campos da v3 (TVs)
 alter table public.devices add column if not exists brand text;                         -- 'samsung' | 'lg'
 alter table public.devices add column if not exists monitor_url text default '';        -- página que a TV deve mostrar
@@ -74,8 +78,11 @@ create table if not exists public.commands (
 );
 
 -- screenshot = atualizar tela (VNC) ou prévia (TV) · check = testar conexão · open_tv = abrir o monitoramento na TV
+-- click / type / key = controle remoto do computador com VNC (só administradores)
+alter table public.commands add column if not exists payload jsonb;
 alter table public.commands drop constraint if exists commands_action_check;
-alter table public.commands add constraint commands_action_check check (action in ('screenshot','check','open_tv'));
+alter table public.commands add constraint commands_action_check
+  check (action in ('screenshot','check','open_tv','click','type','key'));
 
 create index if not exists commands_pending_idx on public.commands (status, created_at);
 
@@ -101,7 +108,70 @@ create policy devices_delete on public.devices for delete to authenticated using
 drop policy if exists commands_read   on public.commands;
 drop policy if exists commands_insert on public.commands;
 create policy commands_read   on public.commands for select to authenticated using (true);
-create policy commands_insert on public.commands for insert to authenticated with check (created_by = auth.uid());
+create policy commands_insert on public.commands for insert to authenticated
+  with check (created_by = auth.uid()
+              and (action in ('screenshot','check','open_tv') or public.is_admin()));  -- controlar: só admin
+
+-- ============ Permissões da API (exigidas em projetos novos do Supabase) ============
+-- quem pode ver ou mudar o quê continua definido pelas regras do schema.sql.
+
+grant usage on schema public to authenticated, service_role;
+
+-- usuários logados (o site)
+grant select, update                 on table public.profiles to authenticated;
+grant select, insert, update, delete on table public.devices  to authenticated;
+grant select, insert                 on table public.commands to authenticated;
+grant execute on function public.is_admin() to authenticated;
+
+-- o agente (Secret key)
+grant all on table public.profiles, public.devices, public.commands to service_role;
+grant execute on function public.is_admin() to service_role;
+
+-- visitantes sem login (anon) não recebem nada de propósito.
+
+-- ============ Senhas pela central (trancadas só para o agente) ============
+-- O navegador tranca a senha com a chave pública do agente; só o agente (no PC da empresa) abre.
+-- O agente guarda no cofre local e apaga a linha da caixa de entrada na hora.
+alter table public.devices add column if not exists has_vnc boolean not null default false;
+alter table public.devices add column if not exists has_login boolean not null default false;
+
+create table if not exists public.agent_keys (
+  id int primary key default 1 check (id = 1),
+  public_key text,
+  default_login_at timestamptz,
+  updated_at timestamptz default now()
+);
+create table if not exists public.secret_inbox (
+  id uuid primary key default gen_random_uuid(),
+  device_id uuid references public.devices(id) on delete cascade,  -- vazio = login padrão
+  kind text not null check (kind in ('vnc','plataforma')),
+  ciphertext text,                                                  -- vazio = apagar
+  created_by uuid default auth.uid(),
+  created_at timestamptz default now()
+);
+alter table public.agent_keys   enable row level security;
+alter table public.secret_inbox enable row level security;
+drop policy if exists agent_keys_read on public.agent_keys;
+create policy agent_keys_read on public.agent_keys for select to authenticated using (true);
+drop policy if exists secret_inbox_insert on public.secret_inbox;
+create policy secret_inbox_insert on public.secret_inbox for insert to authenticated
+  with check (created_by = auth.uid() and public.is_admin());   -- ninguém lê pela central; só admin escreve
+grant select on table public.agent_keys to authenticated;
+grant insert on table public.secret_inbox to authenticated;
+grant all on table public.agent_keys, public.secret_inbox to service_role;
+
+-- ============ Modo ao vivo ============
+-- Enquanto alguém olha um computador com VNC, a central renova este aviso; o agente captura a cada 3 s.
+create table if not exists public.live_watch (
+  device_id uuid primary key references public.devices(id) on delete cascade,
+  until timestamptz not null,
+  by_user uuid default auth.uid()
+);
+alter table public.live_watch enable row level security;
+drop policy if exists live_watch_all on public.live_watch;
+create policy live_watch_all on public.live_watch for all to authenticated using (true) with check (true);
+grant select, insert, update, delete on table public.live_watch to authenticated;
+grant all on table public.live_watch to service_role;
 
 -- O agente usa a service_role key, que ignora o RLS.
 
@@ -120,3 +190,90 @@ begin
     alter publication supabase_realtime add table public.devices;
   end if;
 end $$;
+
+
+
+-- ============ Painéis: TV, monitores e tela de referência ============
+alter table public.devices add column if not exists tv_address text;          -- IP da TV ligada neste computador
+alter table public.devices add column if not exists tv_brand   text;          -- samsung | lg | (vazio = outra)
+alter table public.devices add column if not exists tv_mac     text;          -- aprendido sozinho pelo agente (para ligar a TV)
+alter table public.devices add column if not exists tv_status  text;          -- on | standby | off
+alter table public.devices add column if not exists monitors   smallint not null default 1;
+alter table public.devices add column if not exists ref_hash   text;          -- miniatura da "tela certa", em cinza
+alter table public.devices add column if not exists screen_ok  boolean;       -- null = sem tela de referência
+
+-- ============ Comandos novos ============
+-- tv_on / tv_off = ligar e desligar a TV · set_ref / clear_ref = tela de referência
+alter table public.commands drop constraint if exists commands_action_check;
+alter table public.commands add constraint commands_action_check
+  check (action in ('screenshot','check','open_tv','click','type','key','tv_on','tv_off','set_ref','clear_ref'));
+drop policy if exists commands_insert on public.commands;
+create policy commands_insert on public.commands for insert to authenticated
+  with check (created_by = auth.uid()
+              and (action in ('screenshot','check','open_tv') or public.is_admin()));
+
+-- ============ Histórico de cada painel ============
+create table if not exists public.device_events (
+  id bigint generated always as identity primary key,
+  device_id uuid not null references public.devices(id) on delete cascade,
+  at timestamptz not null default now(),
+  kind text not null,      -- pc_on, pc_off, tv_on, tv_off, tv_standby, screen_odd, screen_ok, screen_change, error, action
+  detail text
+);
+create index if not exists device_events_device_at on public.device_events (device_id, at desc);
+alter table public.device_events enable row level security;
+drop policy if exists device_events_read on public.device_events;
+create policy device_events_read on public.device_events for select to authenticated using (true);
+grant select on table public.device_events to authenticated;
+grant all on table public.device_events to service_role;
+-- Só o agente escreve no histórico (a chave secreta dele ignora o RLS).
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'device_events') then
+    alter publication supabase_realtime add table public.device_events;
+  end if;
+end $$;
+
+-- ============ Controle em tempo real ============
+-- Com a janela Controlar aberta, a central marca "fast" e o agente manda a tela pelo Realtime,
+-- várias vezes por segundo, sem passar pelo Storage.
+alter table public.live_watch add column if not exists fast boolean not null default false;
+
+-- Só administradores recebem as telas do canal "tela:<id do painel>".
+drop policy if exists tela_ao_vivo_admin on realtime.messages;
+create policy tela_ao_vivo_admin on realtime.messages for select to authenticated
+  using (realtime.topic() like 'tela:%' and realtime.messages.extension = 'broadcast' and public.is_admin());
+
+-- ============ Horário automático das TVs ============
+-- Uma linha só (id = 1). Dias no padrão ISO: 1 = segunda ... 7 = domingo.
+create table if not exists public.settings (
+  id int primary key default 1 check (id = 1),
+  tv_auto boolean not null default false,
+  tv_on_at text default '07:00',
+  tv_off_at text default '19:00',
+  tv_days text default '1,2,3,4,5',
+  updated_at timestamptz default now()
+);
+alter table public.settings enable row level security;
+drop policy if exists settings_read on public.settings;
+create policy settings_read on public.settings for select to authenticated using (true);
+drop policy if exists settings_write on public.settings;
+create policy settings_write on public.settings for all to authenticated using (public.is_admin()) with check (public.is_admin());
+grant select, insert, update on table public.settings to authenticated;
+grant all on table public.settings to service_role;
+insert into public.settings (id) values (1) on conflict (id) do nothing;
+
+-- ============ Correção automática e segunda TV ============
+alter table public.devices add column if not exists auto_fix   boolean not null default false; -- F5 / reabrir a página sozinho
+alter table public.devices add column if not exists tv2_address text;
+alter table public.devices add column if not exists tv2_brand   text;
+alter table public.devices add column if not exists tv2_mac     text;
+alter table public.devices add column if not exists tv2_status  text;
+-- Atualização de 03/12: a central mostra a versão do agente e avisa quando ele se atualiza
+-- (ou quando a atualização automática encontra um problema). Pode rodar mais de uma vez.
+alter table public.agent_keys add column if not exists agent_version text;
+alter table public.agent_keys add column if not exists agent_started_at timestamptz;
+alter table public.agent_keys add column if not exists update_msg text;
+alter table public.agent_keys add column if not exists update_checked_at timestamptz;
