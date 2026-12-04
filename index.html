@@ -480,6 +480,10 @@ details.fgroup.flat{padding-top:14px}
 #dlgZoom{width:min(1400px,96vw);background:#000;border-color:#000}
 #dlgZoom img{display:block;width:100%;height:auto}
 #dlgZoom form{position:absolute;top:10px;right:10px}
+.aviso{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:70;max-width:min(680px,calc(100vw - 32px));display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  background:var(--surface);border:1px solid #41557c;border-left:4px solid var(--amber);border-radius:var(--r-panel);padding:12px 14px 12px 16px;box-shadow:var(--e-2);font-size:14px;line-height:1.4}
+.aviso.erro{border-left-color:var(--bad)}
+.aviso-acts{display:flex;gap:6px;margin-left:auto}
 #toast{
   position:fixed; left:50%; bottom:22px; z-index:50; max-width:min(480px,calc(100vw - 24px));
   background:#0a1222f5; border:1px solid var(--line); border-left:3px solid var(--amber); border-radius:var(--r-control);
@@ -832,12 +836,13 @@ details.fgroup.flat{padding-top:14px}
 
 <dialog id="dlgZoom"><img alt=""><form method="dialog"><button class="btn">Fechar</button></form></dialog>
 <div id="toast" role="status"></div>
+<div class="aviso" id="aviso" hidden role="status"><span id="avisoTxt"></span><span class="aviso-acts"><button class="btn sm primary" id="avisoBtn" type="button" hidden>Recarregar agora</button><button class="btn sm quiet" id="avisoFechar" type="button">Fechar</button></span></div>
 
 <script>
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "7.9 (03/12)";
+const VERSAO = "8.0 (03/12)";
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -1384,7 +1389,8 @@ function renderHud(){
   const ativo = seen.length && Date.now() - Math.max(...seen) < 180000;
   $("#agentLamp").className = `lamp ${seen.length ? (ativo ? "online" : "offline") : "stale"}`;
   $("#agentTxt").textContent = !seen.length ? "Aguardando o agente" : ativo ? "Agente conectado" : "Agente sem sinal";
-  $("#agent").title = ativo ? "O PC da empresa está respondendo" : "Confira se o agente está rodando no PC da empresa";
+  $("#agent").title = (agenteInfo && agenteInfo.agent_version ? `Agente versão ${agenteInfo.agent_version}. ` : "") +
+    (ativo ? "O PC da empresa está respondendo" : "Confira se o agente está rodando no PC da empresa");
   const comTv = devices.filter(d => d.enabled && (d.kind === "tv" || d.tv_address || d.tv2_address));
   $("#btnOpenAll").hidden = !devices.some(d => d.kind === "tv" && d.enabled && d.monitor_url);
   $("#btnTvOnAll").hidden = $("#btnTvOffAll").hidden = !(isAdmin() && comTv.length);
@@ -2044,6 +2050,12 @@ async function pingLive(force){
 }, { passive: true }));
 $("#pLive").addEventListener("click", () => { lastInteract = Date.now(); pingLive(true); });
 setInterval(() => pingLive(true), 10000);
+// Smart TV ou PC sem VNC aberto no painel lateral: o agente refaz a prévia a cada 25 s (em vez de 3 min)
+setInterval(async () => {
+  const d = devices.find(x => x.id === selId);
+  if (!d || document.hidden || $("#app").hidden || livePaused() || !["tv", "pc"].includes(d.kind) || !d.monitor_url || !d.enabled) return;
+  try { await sb.from("live_watch").upsert({ device_id: d.id, until: new Date(Date.now() + 25000).toISOString() }); } catch (e) {}
+}, 10000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pingLive(true); });
 
 /* ---------- cadastro ---------- */
@@ -2168,6 +2180,49 @@ $("#passForm").addEventListener("submit", async e => {
   $("#dlgPass").close(); toast("Senha alterada.");
 });
 
+/* ---------- avisos de versão ---------- */
+// A central confere a cada 3 min se o index.html publicado mudou de versão. Se mudou, avisa e, com a
+// central parada há 2 min (sem janela aberta), recarrega sozinha. Também mostra a versão do agente e o
+// resultado da atualização automática dele (tabela agent_keys, preenchida pelo agente 8.5 ou mais novo).
+function mostrarAviso(txt, recarregar, erro){
+  $("#avisoTxt").textContent = txt; $("#avisoBtn").hidden = !recarregar;
+  $("#aviso").classList.toggle("erro", !!erro); $("#aviso").hidden = false;
+}
+$("#avisoBtn").onclick = () => location.reload();
+$("#avisoFechar").onclick = () => { $("#aviso").hidden = true; avisoFechado = $("#avisoTxt").textContent; };
+let avisoFechado = "", versaoNova = null;
+async function conferirVersaoCentral(){
+  try {
+    const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
+    const m = r.ok && (await r.text()).match(/const VERSAO = "([^"]+)"/);
+    if (!m || m[1] === VERSAO) return;
+    versaoNova = m[1];
+    const parada = Date.now() - lastInteract > 120000 && !document.querySelector("dialog[open]");
+    if (parada) return location.reload();
+    const txt = `Saiu a versão ${versaoNova} da central. Recarregue para usar.`;
+    if (avisoFechado !== txt) mostrarAviso(txt, true);
+  } catch (e) {}
+}
+let agenteInfo = null;
+async function conferirAgente(){
+  try {
+    const { data, error } = await sb.from("agent_keys").select("agent_version,update_msg,update_checked_at").eq("id", 1).limit(1);
+    if (error || !data || !data[0]) return;
+    const a = data[0], antes = agenteInfo; agenteInfo = a;
+    renderHud();
+    if (antes && antes.agent_version && a.agent_version && antes.agent_version !== a.agent_version) {
+      toast(`O agente do PC da empresa foi atualizado para a versão ${a.agent_version}.`);
+      logEvent(`Agente atualizado para a versão ${a.agent_version}`);
+    }
+    if (a.update_msg && isAdmin()) {
+      const txt = `Atualização automática do agente: ${a.update_msg}`;
+      if (avisoFechado !== txt) mostrarAviso(txt, false, true);
+    } else if ($("#avisoTxt").textContent.startsWith("Atualização automática do agente")) $("#aviso").hidden = true;
+    $("#meTxt").textContent = `${me.email}, ${isAdmin() ? "administrador" : "operador"}. Central versão ${VERSAO}` +
+      (a.agent_version ? `, agente versão ${a.agent_version}.` : ".");
+  } catch (e) {}
+}
+
 /* ---------- visões ---------- */
 function setView(v){
   view = v;
@@ -2230,6 +2285,8 @@ async function start(user){
   let v = "wall"; try { v = localStorage.getItem("uptime_view") || "wall"; } catch (e) {}
   view = v; $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
   await load(true); setView(view);
+  conferirAgente(); setInterval(conferirAgente, 60000);
+  setInterval(conferirVersaoCentral, 180000);
   // deixa o chip quase terminar de se desenhar; se os painéis demoraram mais que isso, some na hora
   setTimeout(() => { splash.classList.add("saindo"); setTimeout(() => { splash.hidden = true; }, 460); },
     reduceMotion ? 0 : Math.max(0, 1500 - (Date.now() - t0)));
