@@ -277,3 +277,12 @@ alter table public.agent_keys add column if not exists agent_version text;
 alter table public.agent_keys add column if not exists agent_started_at timestamptz;
 alter table public.agent_keys add column if not exists update_msg text;
 alter table public.agent_keys add column if not exists update_checked_at timestamptz;
+-- Atualização de 04/12: mural ao vivo. As miniaturas chegam pelo canal "mural" do Realtime assim que a
+-- tela de cada painel muda. Qualquer usuário logado na central recebe. Pode rodar mais de uma vez.
+drop policy if exists mural_ao_vivo on realtime.messages;
+create policy mural_ao_vivo on realtime.messages for select to authenticated
+  using (realtime.topic() = 'mural' and realtime.messages.extension = 'broadcast');
+-- Atualização de 11/12: VNC direto dentro da central. O agente grava aqui o endereço atual do túnel
+-- (muda a cada vez que o túnel abre) e a central lê para abrir o VNC. Pode rodar mais de uma vez.
+alter table public.agent_keys add column if not exists vnc_url text;
+alter table public.agent_keys add column if not exists vnc_url_at timestamptz;
