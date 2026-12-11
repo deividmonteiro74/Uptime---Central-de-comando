@@ -73,7 +73,7 @@ def _intervalo(nome, novo, antigo):
 
 CHECK_EVERY = int(_intervalo("CHECK_INTERVAL", 20, 30))        # testar a conexão de cada painel
 SHOT_EVERY = int(_intervalo("SHOT_INTERVAL", 30, 90))          # capturar a tela dos VNC
-VERSAO_AGENTE = "8.9"  # sobe junto com o versao.json a cada versão
+VERSAO_AGENTE = "9.0"  # sobe junto com o versao.json a cada versão
 PREVIEW_EVERY = int(os.environ.get("PREVIEW_INTERVAL", 180))   # prévia das TVs
 COMMAND_EVERY = float(_intervalo("COMMAND_INTERVAL", 2, 4))   # procurar comandos da central
 DEVICES_EVERY = int(os.environ.get("DEVICES_INTERVAL", 60))    # reler a lista de painéis
@@ -1519,6 +1519,16 @@ _horario = {"t": 0, "cfg": None, "feito": {}}
 _religar = {}  # id -> [tentativas, hora da próxima]
 
 
+def plano_do_dia(cfg, data_iso, dia_semana):
+    """Horários de hoje: um dia com horário diferente (TVs › Horário automático) vale mais que os dias da semana.
+    Devolve {"on": "HH:MM", "off": "HH:MM"}, ou {} se as TVs não ligam hoje."""
+    for ex in cfg.get("tv_excecoes") or []:
+        if ex.get("data") == data_iso:
+            return {} if ex.get("folga") else {"on": ex.get("on"), "off": ex.get("off")}
+    dias = {int(x) for x in (cfg.get("tv_days") or "").split(",") if x.strip().isdigit()}
+    return {"on": cfg.get("tv_on_at"), "off": cfg.get("tv_off_at")} if dia_semana in dias else {}
+
+
 def horario_automatico(devs):
     """Liga e desliga todas as TVs no horário marcado na central (TVs › Horário automático)."""
     if time.time() - _horario["t"] >= 60:
@@ -1532,14 +1542,14 @@ def horario_automatico(devs):
     if cfg and cfg.get("tv_auto"):
         agora = time.localtime()
         hoje, minuto = time.strftime("%Y-%m-%d", agora), agora.tm_hour * 60 + agora.tm_min
-        dias = {int(x) for x in (cfg.get("tv_days") or "").split(",") if x.strip().isdigit()}
-        for acao, campo in (("on", "tv_on_at"), ("off", "tv_off_at")):
+        plano = plano_do_dia(cfg, hoje, agora.tm_wday + 1)  # {"on": "07:00", "off": "19:00"} ou {} (não liga hoje)
+        for acao in ("on", "off"):
             try:
-                h, m = map(int, (cfg.get(campo) or "").split(":"))
+                h, m = map(int, (plano.get(acao) or "").split(":"))
             except ValueError:
                 continue
             alvo = h * 60 + m
-            if agora.tm_wday + 1 in dias and alvo <= minuto < alvo + 30 and _horario["feito"].get(acao) != hoje:
+            if alvo <= minuto < alvo + 30 and _horario["feito"].get(acao) != hoje:
                 _horario["feito"][acao] = hoje
                 lista = [d for d in devs if tem_tv(d)]
                 if lista:
