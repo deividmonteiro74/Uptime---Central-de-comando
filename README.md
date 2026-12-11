@@ -1,5 +1,4 @@
-[README.md](https://github.com/user-attachments/files/35834486/README.md)
-# Uptime – Central de controle (v7.7)
+# Uptime – Central de controle (v8.2)
 
 Central para acompanhar os painéis de monitoramento (computadores e Smart TVs) pelo PC ou pelo celular.
 
@@ -48,6 +47,18 @@ Não há limite de painéis: cadastre quantos tiver (7, 10 ou mais).
 
 > **Já usa a v2?** Siga os passos 1 a 5 na ordem. Nada do que já está cadastrado é perdido.
 > **Instalação do zero?** Siga também os itens marcados como *(só instalação nova)*.
+
+## VNC direto na central (11/12)
+
+O "Controlar" abre um VNC completo no navegador (noVNC): imagem contínua, mouse, teclado, rolagem e os dois monitores.
+
+- O agente (8.8 ou mais novo) liga uma ponte no próprio PC e abre um túnel rápido da Cloudflare até ela. Na primeira vez ele baixa o `cloudflared.exe` (programa oficial da Cloudflare, uns 60 MB) para a pasta do agente. Não suba esse arquivo para o GitHub.
+- O endereço do túnel muda a cada vez que ele abre. O agente grava o atual no Supabase e a central lê de lá.
+- Só administradores logados entram. A ponte faz o login no VNC com a senha do cofre; a senha não sai do PC.
+- Nenhuma porta é aberta no roteador.
+- O túnel rápido da Cloudflare é gratuito e não precisa de conta nem domínio, mas a Cloudflare o indica para testes e não garante que ele fique no ar. Para uso definitivo (e para vender a central), registre um domínio e troque por um túnel fixo.
+- Para desligar: `VNC_NAVEGADOR=0` no `.env`.
+- Requer o SQL `supabase/atualizacao_11-12.sql`.
 
 ## Instalar em outro PC ou em outra empresa
 

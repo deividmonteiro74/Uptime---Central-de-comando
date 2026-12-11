@@ -471,6 +471,9 @@ details.fgroup.flat{padding-top:14px}
 .pv .mon-1{object-position:0 50%} .pv .mon-2{object-position:100% 50%} .pv .mon-a,.glass.wide img{object-fit:contain}
 #pMon{margin:0 0 var(--s-3)}
 .ctrl-dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid var(--amber);box-shadow:0 0 0 4px #f4ab3d40;pointer-events:none}
+.ctrl-vnc{position:relative;height:min(74vh,calc(96vh - 150px));background:#000;border-radius:var(--r-control);overflow:hidden;box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px #222f4a;margin:7px}
+.ctrl-vnc:focus-within{box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px var(--amber)}
+.ctrl.vnc [data-antigo],.ctrl.vnc #ctrlView,.ctrl.vnc #ctrlMon,.ctrl.vnc #ctrlRt,.ctrl.vnc [data-ctrl-refresh]{display:none!important}
 .ctrl-bar{display:flex;gap:var(--s-2);flex-wrap:wrap;align-items:center}
 .ctrl-bar .lbl{font-size:var(--t-small);color:var(--mute);margin-right:2px}
 .ctrl-bar input[type=text]{flex:1 1 220px;background:#0a1222;border:1px solid var(--line);border-radius:var(--r-control);padding:9px 12px;min-width:0}
@@ -800,8 +803,14 @@ details.fgroup.flat{padding-top:14px}
       <button class="btn quiet" type="button" data-ctrl-refresh>Atualizar tela</button>
       <button class="btn" type="button" data-close="dlgCtrl">Fechar</button>
     </div>
+    <div class="ctrl-vnc" id="ctrlVnc" hidden aria-label="Tela do computador pelo VNC. Use o mouse e o teclado normalmente."></div>
+    <div class="ctrl-bar" id="ctrlVncBar" hidden>
+      <span class="lbl" id="ctrlVncTxt">VNC direto: mouse, teclado e rolagem funcionam como no UltraVNC.</span>
+      <button class="btn" type="button" id="vncCad">Ctrl+Alt+Del</button>
+      <button class="btn quiet" type="button" id="vncAntigo">Usar o modo antigo</button>
+    </div>
     <div class="ctrl-view" id="ctrlView"><canvas id="ctrlImg" role="img" aria-label="Tela do computador. Toque para clicar neste ponto." width="16" height="9"></canvas></div>
-    <div class="ctrl-bar">
+    <div class="ctrl-bar" data-antigo>
       <span class="lbl">Ao tocar na tela:</span>
       <div class="seg" role="group" aria-label="Tipo de clique">
         <button type="button" data-click="1" aria-pressed="true">Clique</button>
@@ -809,12 +818,12 @@ details.fgroup.flat{padding-top:14px}
         <button type="button" data-click="r" aria-pressed="false">Botão direito</button>
       </div>
     </div>
-    <form class="ctrl-bar" id="ctrlTypeForm" autocomplete="off">
+    <form class="ctrl-bar" id="ctrlTypeForm" autocomplete="off" data-antigo>
       <input type="text" id="ctrlText" placeholder="Texto para digitar no computador" maxlength="500" aria-label="Texto para digitar">
       <label class="chk" style="font-size:13px"><input type="checkbox" id="ctrlEnter"> e apertar Enter</label>
       <button class="btn primary" type="submit">Digitar</button>
     </form>
-    <div class="ctrl-bar" aria-label="Teclas">
+    <div class="ctrl-bar" aria-label="Teclas" data-antigo>
       <span class="lbl">Teclas:</span>
       <button class="btn" type="button" data-key="enter">Enter</button>
       <button class="btn" type="button" data-key="esc">Esc</button>
@@ -830,7 +839,7 @@ details.fgroup.flat{padding-top:14px}
       <button class="btn" type="button" data-key="right" aria-label="Seta para a direita">→</button>
       <button class="btn danger" type="button" data-key="alt-f4">Fechar janela (Alt+F4)</button>
     </div>
-    <p class="ctrl-hint">Com o selo "Tempo real", a tela nova aparece assim que o computador muda, e o tempo de cada resposta aparece abaixo da tela. Sem ele, a central faz uma ação por vez e espera a imagem nova.</p>
+    <p class="ctrl-hint" data-antigo>Com o selo "Tempo real", a tela nova aparece assim que o computador muda, e o tempo de cada resposta aparece abaixo da tela. Sem ele, a central faz uma ação por vez e espera a imagem nova.</p>
   </div>
 </dialog>
 
@@ -842,7 +851,7 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.1 (04/12)";
+const VERSAO = "8.2 (11/12)";
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -1857,15 +1866,69 @@ function updateCtrl(){
   renderRt();
   if (!ctrlBusy && Date.now() - rtAt > 10000) ctrlStatus(d.shot_at ? `Tela de ${hhmm(new Date(d.shot_at))}` : "Sem imagem ainda. Clique em Atualizar tela.");
 }
+/* ---------- VNC direto (noVNC) ---------- */
+// Com o agente 8.8+, o PC da empresa abre um túnel da Cloudflare até a "ponte" dele, que entra no VNC
+// do painel com a senha do cofre. A central usa o noVNC (um VNC completo para navegador) por esse túnel.
+// O login da central vai junto (só administradores entram). Se algo falhar, volta para o modo antigo.
+let vnc = null, vncAtivo = false, RFBclasse = null;
+const NOVNC = "https://cdn.jsdelivr.net/npm/@novnc/novnc@1.7.0/core/rfb.js";
+async function carregarNoVnc(){ if (!RFBclasse) RFBclasse = (await import(NOVNC)).default; return RFBclasse; }
+function modoVnc(liga, aviso){
+  vncAtivo = liga;
+  $(".ctrl").classList.toggle("vnc", liga);
+  $("#ctrlVnc").hidden = !liga; $("#ctrlVncBar").hidden = !liga;
+  if (!liga) {
+    if (vnc) { const v = vnc; vnc = null; try { v.disconnect(); } catch (e) {} }
+    $("#ctrlVnc").innerHTML = "";
+    if (aviso) ctrlStatus(aviso);
+    if (ctrlId) { drawCtrl(); fetchImages(); }
+  }
+  pingLive(true);
+}
+async function abrirVnc(d){
+  if (d.kind !== "vnc" || !d.has_vnc) return false;
+  let base = null, token = null;
+  try {
+    const { data } = await sb.from("agent_keys").select("vnc_url").eq("id", 1).limit(1);
+    base = data && data[0] && data[0].vnc_url;
+    const { data: ses } = await sb.auth.getSession(); token = ses && ses.session && ses.session.access_token;
+  } catch (e) {}
+  if (!base || !token) return false;
+  let RFB;
+  try { RFB = await carregarNoVnc(); } catch (e) { return false; }
+  if (ctrlId !== d.id) return false;
+  modoVnc(true); ctrlStatus("Conectando direto ao VNC…", true);
+  const alvo = $("#ctrlVnc"); alvo.innerHTML = "";
+  const url = base.replace(/^http/, "ws") + "/vnc?painel=" + encodeURIComponent(d.id);
+  const v = vnc = new RFB(alvo, url, { wsProtocols: ["binary", "t." + token], shared: true });
+  v.scaleViewport = true; v.qualityLevel = 7; v.compressionLevel = 2; v.focusOnClick = true;
+  let conectou = false;
+  const desiste = setTimeout(() => { if (!conectou && vnc === v) modoVnc(false, "O VNC direto não respondeu em 12 s; usando o modo antigo."); }, 12000);
+  v.addEventListener("connect", () => { conectou = true; clearTimeout(desiste); ctrlStatus("Conectado direto ao VNC."); v.focus(); });
+  v.addEventListener("disconnect", e => {
+    clearTimeout(desiste);
+    if (vnc !== v) return;
+    const motivo = (e.detail && e.detail.reason) || "";
+    if (!$("#dlgCtrl").open) return;
+    modoVnc(false, conectou ? "A conexão VNC caiu; usando o modo antigo. Feche e abra o Controlar para tentar de novo."
+      : "O VNC direto não abriu" + (motivo ? ` (${motivo})` : "") + "; usando o modo antigo.");
+  });
+  return true;
+}
+$("#vncCad").onclick = () => { if (vnc) vnc.sendCtrlAltDel(); };
+$("#vncAntigo").onclick = () => modoVnc(false, "Modo antigo: uma imagem por vez e clique pela central.");
+
 function openCtrl(id){
   if (!isAdmin()) return;
   ctrlId = id; selId = id; ctrlBusy = false; cliqueAt = 0;
   if (telaId !== id) { ctrlSrcUrl = null; ctrlBuf.width = 0; }
   const cv = $("#ctrlImg"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+  modoVnc(false);
   $("#dlgCtrl").showModal(); updateCtrl(); drawCtrl(); fetchImages(); pingLive(true);
-  if (!urlCache[id]) ctrlSend("screenshot");
+  const d = devices.find(x => x.id === id);
+  abrirVnc(d).then(ok => { if (!ok && ctrlId === id && !urlCache[id]) ctrlSend("screenshot"); });
 }
-$("#dlgCtrl").addEventListener("close", () => { ctrlId = null; pingLive(true); renderPanel(); });
+$("#dlgCtrl").addEventListener("close", () => { ctrlId = null; modoVnc(false); pingLive(true); renderPanel(); });
 $$("[data-click]").forEach(b => b.onclick = () => { ctrlClick = b.dataset.click; $$("[data-click]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
 async function ctrlSend(action, payload, desc){
   if (!ctrlId) return;
@@ -2039,7 +2102,7 @@ async function pingLive(force){
   const alvoRt = d && isAdmin() ? d.id : null;  // tempo real é só para administradores (o canal é privado)
   if (alvoRt !== telaId) { vigiar(alvoRt); if (!alvoRt) renderPanel(); }
   if (!d) return;
-  const fast = isAdmin(), chave = d.id + (fast ? ":fast" : "");
+  const fast = isAdmin() && !(vncAtivo && d.id === ctrlId), chave = d.id + (fast ? ":fast" : "");
   if (!force && lastPing.id === chave && Date.now() - lastPing.t < 8000) return;  // a tela muda a cada 3 s; o aviso basta a cada 10
   lastPing = { id: chave, t: Date.now() };
   const row = { device_id: d.id, until: new Date(Date.now() + 25000).toISOString(), ...(semFast ? {} : { fast }) };

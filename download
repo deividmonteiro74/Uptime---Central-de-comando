@@ -13,3 +13,4 @@ agent/tmp_rt_*.png
 agent/tmp_rt_*.bmp
 agent/temp/
 agent/*.anterior
+agent/cloudflared*
