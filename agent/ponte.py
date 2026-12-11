@@ -1,0 +1,295 @@
+"""Ponte VNC: deixa o VNC dentro da central (noVNC, no navegador) falar com o VNC dos painéis.
+
+Caminho: navegador -> túnel da Cloudflare (endereço *.trycloudflare.com) -> esta ponte no PC da empresa
+-> VNC do painel na rede interna. Nenhuma porta é aberta no roteador: é o PC que abre o túnel para fora.
+
+Segurança:
+- A ponte só aceita quem manda o login da central (o token do Supabase) e é administrador.
+- A ponte faz o login no VNC com a senha do cofre; a senha nunca sai deste PC.
+- O endereço do túnel muda a cada vez que ele abre; o agente grava o atual no Supabase
+  (agent_keys.vnc_url) e a central lê de lá.
+"""
+import asyncio, os, re, struct, subprocess, sys, threading, time
+from urllib.parse import parse_qs, urlparse
+
+import requests
+
+PORTA = int(os.environ.get("PONTE_PORTA", 47900))
+HERE = os.path.dirname(os.path.abspath(__file__))
+CLOUDFLARED = os.path.join(HERE, "cloudflared.exe" if os.name == "nt" else "cloudflared")
+PID_TUNEL = os.path.join(HERE, "temp", "cloudflared.pid")
+SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+_cfg = {}            # url, headers, paineis(), senha(d), log(msg), evento(d, tipo, msg), publicar(url)
+_logins = {}         # token -> (hora, (uid, email) ou None)
+_estado = {"url": None, "tunel": None, "sessoes": 0}
+
+
+# ---------------- VNC: senha (DES do jeito do VNC) ----------------
+def _des(chave8, dados):
+    try:
+        from cryptography.hazmat.decrepit.ciphers.algorithms import TripleDES
+    except ImportError:
+        from cryptography.hazmat.primitives.ciphers.algorithms import TripleDES
+    from cryptography.hazmat.primitives.ciphers import Cipher, modes
+    enc = Cipher(TripleDES(chave8 * 3), modes.ECB()).encryptor()
+    return enc.update(dados) + enc.finalize()
+
+
+def resposta_vnc(senha, desafio):
+    chave = (senha or "").encode("latin-1", "replace")[:8].ljust(8, b"\0")
+    chave = bytes(sum((128 >> i) if (k & (1 << i)) else 0 for i in range(8)) for k in chave)  # bits invertidos
+    return _des(chave, desafio[:8]) + _des(chave, desafio[8:16])
+
+
+# ---------------- quem está pedindo ----------------
+def admin_do_token(token):
+    """(id, e-mail) se o token é de um administrador logado na central; None se não."""
+    if not token:
+        return None
+    c = _logins.get(token)
+    if c and time.time() - c[0] < 60:
+        return c[1]
+    res = None
+    try:
+        r = requests.get(f"{_cfg['url']}/auth/v1/user", timeout=10,
+                         headers={"apikey": _cfg["headers"]["apikey"], "Authorization": f"Bearer {token}"})
+        if r.status_code == 200:
+            u = r.json()
+            p = requests.get(f"{_cfg['url']}/rest/v1/profiles?id=eq.{u['id']}&select=role", headers=_cfg["headers"],
+                             timeout=10).json()
+            if p and p[0].get("role") == "admin":
+                res = (u["id"], u.get("email") or "")
+    except Exception:
+        res = None
+    _logins[token] = (time.time(), res)
+    return res
+
+
+# ---------------- WebSocket <-> VNC ----------------
+class _LeitorWs:
+    """Lê bytes de um WebSocket como se fosse um fluxo (as mensagens não coincidem com o protocolo)."""
+    def __init__(self, ws):
+        self.ws, self.buf = ws, b""
+
+    async def ler(self, n):
+        while len(self.buf) < n:
+            m = await self.ws.recv()
+            self.buf += m if isinstance(m, bytes) else m.encode()
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+
+async def _entrar_no_vnc(host, porta, senha):
+    """Conecta no VNC do painel e faz o login. Devolve (reader, writer) prontos para o ClientInit."""
+    reader, writer = await asyncio.wait_for(asyncio.open_connection(host, porta), 10)
+    ver = await asyncio.wait_for(reader.readexactly(12), 10)
+    if not ver.startswith(b"RFB "):
+        raise RuntimeError("isso não parece um servidor VNC")
+    menor = int(ver[8:11])
+    proto = 8 if menor >= 8 else 7 if menor == 7 else 3
+    writer.write(b"RFB 003.%03d\n" % proto)
+    if proto == 3:
+        tipos = [struct.unpack(">I", await reader.readexactly(4))[0]]
+    else:
+        n = (await reader.readexactly(1))[0]
+        tipos = list(await reader.readexactly(n)) if n else [0]
+    if tipos == [0]:
+        tam = struct.unpack(">I", await reader.readexactly(4))[0]
+        raise RuntimeError("o VNC recusou: " + (await reader.readexactly(tam)).decode("latin-1", "replace"))
+    if 1 in tipos:
+        if proto != 3:
+            writer.write(b"\x01")
+        precisa_resultado = proto == 8
+    elif 2 in tipos:
+        if proto != 3:
+            writer.write(b"\x02")
+        desafio = await reader.readexactly(16)
+        writer.write(resposta_vnc(senha, desafio))
+        precisa_resultado = True
+    else:
+        raise RuntimeError(f"o VNC pede um tipo de login que a ponte não conhece ({tipos})")
+    await writer.drain()
+    if precisa_resultado:
+        ok = struct.unpack(">I", await reader.readexactly(4))[0]
+        if ok != 0:
+            motivo = ""
+            if proto == 8:
+                try:
+                    tam = struct.unpack(">I", await reader.readexactly(4))[0]
+                    motivo = (await reader.readexactly(tam)).decode("latin-1", "replace")
+                except Exception:
+                    pass
+            raise RuntimeError("o VNC recusou a senha guardada" + (f" ({motivo})" if motivo else ""))
+    return reader, writer
+
+
+async def _atender(ws):
+    pedido = getattr(ws, "request", None)
+    caminho = pedido.path if pedido else ws.path
+    cab = pedido.headers if pedido else ws.request_headers
+    painel = (parse_qs(urlparse(caminho).query).get("painel") or [None])[0]
+    protos = [p.strip() for p in (cab.get("Sec-WebSocket-Protocol") or "").split(",")]
+    token = next((p[2:] for p in protos if p.startswith("t.")), None)
+    quem = await asyncio.to_thread(admin_do_token, token)
+    if not quem:
+        await ws.close(4401, "Só administradores logados na central podem controlar os painéis.")
+        return
+    d = next((x for x in _cfg["paineis"]() if x["id"] == painel), None)
+    if not d or d.get("kind") != "vnc" or not d.get("address"):
+        await ws.close(4404, "Painel não encontrado ou sem VNC.")
+        return
+    try:
+        reader, writer = await _entrar_no_vnc(d["address"], int(d.get("port") or 5900), _cfg["senha"](d))
+    except Exception as e:
+        _cfg["log"](f"[{d['name']}] VNC no navegador: não consegui entrar no VNC ({e})")
+        await ws.close(4502, f"Não consegui entrar no VNC do painel: {e}"[:120])
+        return
+    # para o navegador, a ponte é um VNC sem senha (a senha de verdade já foi usada acima)
+    leitor = _LeitorWs(ws)
+    try:
+        await ws.send(b"RFB 003.008\n")
+        await leitor.ler(12)
+        await ws.send(b"\x01\x01")           # 1 tipo de segurança: nenhum
+        await leitor.ler(1)
+        await ws.send(b"\x00\x00\x00\x00")   # ok
+    except Exception:
+        writer.close()
+        return
+    _estado["sessoes"] += 1
+    _cfg["evento"](d, "action", f"Controle pelo VNC da central{' por ' + quem[1] if quem[1] else ''}")
+    _cfg["log"](f"[{d['name']}] VNC no navegador aberto por {quem[1] or quem[0]}")
+
+    async def do_navegador():
+        if leitor.buf:
+            writer.write(leitor.buf)
+        async for m in ws:
+            writer.write(m if isinstance(m, bytes) else m.encode())
+            await writer.drain()
+
+    async def do_vnc():
+        while True:
+            dados = await reader.read(262144)
+            if not dados:
+                break
+            await ws.send(dados)
+
+    tarefas = [asyncio.create_task(do_navegador()), asyncio.create_task(do_vnc())]
+    try:
+        await asyncio.wait(tarefas, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for t in tarefas:
+            t.cancel()
+        writer.close()
+        try:
+            await ws.close()
+        except Exception:
+            pass
+        _estado["sessoes"] -= 1
+        _cfg["log"](f"[{d['name']}] VNC no navegador fechado")
+
+
+async def _servidor():
+    try:
+        from websockets.asyncio.server import serve
+    except ImportError:  # websockets antigo
+        from websockets import serve
+    async with serve(_atender, "127.0.0.1", PORTA, subprotocols=["binary"], max_size=None,
+                     ping_interval=20, ping_timeout=40, compression=None):
+        await asyncio.Future()
+
+
+def _rodar_servidor():
+    while True:
+        try:
+            asyncio.run(_servidor())
+        except Exception as e:
+            _cfg["log"](f"Ponte do VNC parou ({e}); reabrindo em 15 s.")
+            time.sleep(15)
+
+
+# ---------------- túnel da Cloudflare ----------------
+def _baixar_cloudflared():
+    if os.name == "nt":
+        nome = "cloudflared-windows-amd64.exe" if sys.maxsize > 2 ** 32 else "cloudflared-windows-386.exe"
+    else:
+        nome = "cloudflared-linux-amd64"
+    url = f"https://github.com/cloudflare/cloudflared/releases/latest/download/{nome}"
+    _cfg["log"]("Baixando o cloudflared (programa oficial da Cloudflare para o túnel, uns 60 MB)...")
+    tmp = CLOUDFLARED + ".baixando"
+    with requests.get(url, stream=True, timeout=60) as r:
+        r.raise_for_status()
+        with open(tmp, "wb") as f:
+            for parte in r.iter_content(1 << 20):
+                f.write(parte)
+    os.replace(tmp, CLOUDFLARED)
+    if os.name != "nt":
+        os.chmod(CLOUDFLARED, 0o755)
+
+
+def _matar_tunel_antigo():
+    try:
+        pid = int(open(PID_TUNEL).read().strip())
+    except (OSError, ValueError):
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, creationflags=SEM_JANELA)
+        else:
+            os.kill(pid, 15)
+    except Exception:
+        pass
+
+
+def parar_tunel():
+    p = _estado.get("tunel")
+    if p and p.poll() is None:
+        try:
+            p.terminate()
+        except Exception:
+            pass
+
+
+def _rodar_tunel():
+    _matar_tunel_antigo()
+    while True:
+        try:
+            if not os.path.exists(CLOUDFLARED):
+                _baixar_cloudflared()
+            p = subprocess.Popen([CLOUDFLARED, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{PORTA}"],
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                                 creationflags=SEM_JANELA)
+            _estado["tunel"] = p
+            os.makedirs(os.path.dirname(PID_TUNEL), exist_ok=True)
+            open(PID_TUNEL, "w").write(str(p.pid))
+            for linha in p.stdout:
+                m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", linha)
+                if m and m.group(0) != _estado["url"]:
+                    _estado["url"] = m.group(0)
+                    _cfg["publicar"](_estado["url"])
+                    _cfg["log"](f"VNC na central ligado (túnel {_estado['url']}).")
+            p.wait()
+            _cfg["log"]("O túnel do VNC fechou; reabrindo em 15 s.")
+        except Exception as e:
+            _cfg["log"](f"Túnel do VNC indisponível ({e}); tento de novo em 10 min.")
+            time.sleep(585)
+        _estado["url"] = None
+        try:
+            _cfg["publicar"](None)
+        except Exception:
+            pass
+        time.sleep(15)
+
+
+def iniciar(url, headers, paineis, senha, log, evento, publicar):
+    """Liga a ponte (127.0.0.1:PONTE_PORTA) e o túnel. Cada um roda numa linha de execução própria."""
+    import importlib.util
+    if importlib.util.find_spec("websockets") is None:
+        log("VNC na central desligado: falta a biblioteca websockets (o INICIAR_AGENTE.bat instala sozinho).")
+        return False
+    _cfg.update(url=url, headers=headers, paineis=paineis, senha=senha, log=log, evento=evento, publicar=publicar)
+    threading.Thread(target=_rodar_servidor, daemon=True, name="ponte-vnc").start()
+    threading.Thread(target=_rodar_tunel, daemon=True, name="tunel-vnc").start()
+    import atexit
+    atexit.register(parar_tunel)
+    return True
