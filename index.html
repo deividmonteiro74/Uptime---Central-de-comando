@@ -799,7 +799,7 @@ details.fgroup.flat{padding-top:14px}
       </div>
     </div>
     <div class="field"><span class="flabel">Dias com horário diferente</span>
-      <p class="hint" style="margin:0 0 8px">Para feriados, eventos ou um sábado de plantão. Vale só na data escolhida e passa por cima dos dias acima.</p>
+      <p class="hint" style="margin:0 0 8px">Toda semana (por exemplo, toda sexta desligar uma hora mais cedo) ou numa data (feriado, evento). Uma data vale mais que o dia da semana, e o dia da semana vale mais que o horário de cima.</p>
       <div class="excs" id="hExc"></div>
       <button class="btn quiet sm" type="button" id="hExcAdd">Adicionar um dia</button>
     </div>
@@ -899,9 +899,9 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.4 (11/12)";
+const VERSAO = "8.5 (11/12)";
 // O que mudou nesta versão: aparece na janela de atualização de quem ainda está na versão anterior.
-const NOVIDADES = ["Aba TVs: todas as TVs cadastradas, com IP, marca, painel, endereço físico e situação.", "Esta janela: avisa quando sai uma versão nova da central, com o botão para atualizar.", "Horário automático: dias específicos com outro horário ou com as TVs desligadas o dia todo."];
+const NOVIDADES = ["Aba TVs: todas as TVs cadastradas, com IP, marca, painel, endereço físico e situação.", "Esta janela: avisa quando sai uma versão nova da central, com o botão para atualizar.", "Horário automático: horário diferente toda semana num dia (ex.: sexta desliga mais cedo) ou numa data, ou TVs desligadas o dia todo."];
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -1495,10 +1495,12 @@ function janelasTv(inicio, fim){
   if (!horario || !horario.tv_auto || !horario.tv_on_at || !horario.tv_off_at) return null;
   const dias = (horario.tv_days || "1,2,3,4,5").split(",").map(Number);
   const [h1, m1] = horario.tv_on_at.split(":").map(Number), [h2, m2] = horario.tv_off_at.split(":").map(Number);
-  const excs = {}; (horario.tv_excecoes || []).forEach(e => { if (e.data) excs[e.data] = e; });
+  const excs = {}, semanais = {};
+  (horario.tv_excecoes || []).forEach(e => { if (e.data) excs[e.data] = e; else if (e.semana) semanais[e.semana] = e; });
   const out = [], d = new Date(inicio); d.setHours(0, 0, 0, 0);
   for (; +d < fim; d.setDate(d.getDate() + 1)) {
-    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, ex = excs[iso];
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+      ex = excs[iso] || semanais[d.getDay() || 7];
     if (ex && ex.folga) continue;
     if (!ex && !dias.includes(d.getDay() || 7)) continue;
     const [a1, b1] = ex ? ex.on.split(":").map(Number) : [h1, m1], [a2, b2] = ex ? ex.off.split(":").map(Number) : [h2, m2];
@@ -2086,35 +2088,47 @@ $("#loginDefForm").addEventListener("submit", async e => {
 
 /* ---------- horário automático das TVs ---------- */
 const NOMES_DIAS = { 1: "segunda", 2: "terça", 3: "quarta", 4: "quinta", 5: "sexta", 6: "sábado", 7: "domingo" };
+const SEMANA = ["", "segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
+const todaSemana = n => (n >= 6 ? "todo " : "toda ") + SEMANA[n];
 function linhaExc(e = {}){
   const div = document.createElement("div"); div.className = "exc";
-  div.innerHTML = `<input type="date" data-k="data" aria-label="Data" value="${esc(e.data || "")}">
-    <select data-k="modo" aria-label="O que fazer neste dia"><option value="h">Horário diferente</option><option value="f"${e.folga ? " selected" : ""}>TVs desligadas o dia todo</option></select>
-    <span class="exc-h"><input type="time" data-k="on" aria-label="Ligar às" value="${esc(e.on || "08:00")}">até<input type="time" data-k="off" aria-label="Desligar às" value="${esc(e.off || "12:00")}"></span>
+  const on = e.on || $("#hOn").value || "07:00", off = e.off || $("#hOff").value || "19:00";
+  div.innerHTML = `<select data-k="quando" aria-label="Quando vale">
+      <option value="data">Numa data</option>${[1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}"${e.semana === n ? " selected" : ""}>${todaSemana(n)[0].toUpperCase() + todaSemana(n).slice(1)}</option>`).join("")}
+    </select>
+    <input type="date" data-k="data" aria-label="Data" value="${esc(e.data || "")}">
+    <select data-k="modo" aria-label="O que fazer"><option value="h">Horário diferente</option><option value="f"${e.folga ? " selected" : ""}>TVs desligadas o dia todo</option></select>
+    <span class="exc-h"><input type="time" data-k="on" aria-label="Ligar às" value="${esc(on)}">até<input type="time" data-k="off" aria-label="Desligar às" value="${esc(off)}"></span>
     <input type="text" data-k="nome" maxlength="40" placeholder="Motivo (opcional)" aria-label="Motivo" value="${esc(e.nome || "")}">
     <button type="button" class="btn quiet sm" data-rm>Remover</button>`;
-  const sync = () => { div.querySelector(".exc-h").hidden = div.querySelector("[data-k=modo]").value === "f"; resumoHorario(); };
-  div.querySelector("[data-k=modo]").onchange = sync;
+  const sync = () => {
+    div.querySelector(".exc-h").hidden = div.querySelector("[data-k=modo]").value === "f";
+    div.querySelector("[data-k=data]").hidden = div.querySelector("[data-k=quando]").value !== "data";
+    resumoHorario();
+  };
+  div.querySelector("[data-k=modo]").onchange = sync; div.querySelector("[data-k=quando]").onchange = sync;
   div.querySelector("[data-rm]").onclick = () => { div.remove(); resumoHorario(); };
   div.addEventListener("input", resumoHorario);
   setTimeout(sync); return div;
 }
 function lerExcecoes(){
   return $$("#hExc .exc").map(div => {
-    const g = k => div.querySelector(`[data-k=${k}]`).value, folga = g("modo") === "f";
-    return { data: g("data"), folga, on: folga ? null : g("on"), off: folga ? null : g("off"), nome: g("nome").trim() };
+    const g = k => div.querySelector(`[data-k=${k}]`).value, folga = g("modo") === "f", q = g("quando");
+    return { ...(q === "data" ? { data: g("data") } : { semana: +q }), folga, on: folga ? null : g("on"), off: folga ? null : g("off"), nome: g("nome").trim() };
   });
 }
 const dataBr = iso => iso ? iso.split("-").reverse().slice(0, 2).join("/") : "";
 const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const valeAinda = e => e.semana || (e.data && e.data >= hojeIso());
+const ordemExc = (a, b) => (a.semana ? 0 : 1) - (b.semana ? 0 : 1) || (a.semana || 0) - (b.semana || 0) || (a.data || "").localeCompare(b.data || "");
 function textoExcecoes(lista){
-  const fut = (lista || []).filter(e => e.data && e.data >= hojeIso()).sort((a, b) => a.data.localeCompare(b.data));
-  return fut.map(e => `${dataBr(e.data)}${e.nome ? ` (${e.nome})` : ""}: ${e.folga ? "TVs desligadas" : `liga ${e.on}, desliga ${e.off}`}`).join("; ");
+  return (lista || []).filter(valeAinda).sort(ordemExc)
+    .map(e => `${e.semana ? todaSemana(e.semana) : dataBr(e.data)}${e.nome ? ` (${e.nome})` : ""}: ${e.folga ? "TVs desligadas" : `liga ${e.on}, desliga ${e.off}`}`).join("; ");
 }
 function textoHorario(){
   if (!horario || !horario.tv_auto) return "Horário automático desligado.";
   const ex = textoExcecoes(horario.tv_excecoes);
-  return `Horário automático: liga ${horario.tv_on_at}, desliga ${horario.tv_off_at}, ${textoDias((horario.tv_days || "").split(",").map(Number))}.` + (ex ? ` Dias diferentes: ${ex}.` : "");
+  return `Horário automático: liga ${horario.tv_on_at}, desliga ${horario.tv_off_at}, ${textoDias((horario.tv_days || "").split(",").map(Number))}.` + (ex ? ` Diferente: ${ex}.` : "");
 }
 $("#hExcAdd").onclick = () => { const l = linhaExc(); $("#hExc").append(l); l.querySelector("input").focus(); };
 function textoDias(d){
@@ -2131,7 +2145,7 @@ function resumoHorario(){
     : !dias.length ? "Escolha pelo menos um dia."
     : `As TVs ligam às ${$("#hOn").value || "--:--"} e desligam às ${$("#hOff").value || "--:--"}, ${textoDias(dias)}.`;
   const ex = $("#hAuto").checked ? textoExcecoes(lerExcecoes()) : "";
-  $("#hHint").textContent = txt + (ex ? ` Dias diferentes: ${ex}.` : "");
+  $("#hHint").textContent = txt + (ex ? ` Diferente: ${ex}.` : "");
 }
 $$("#hDias [data-dia]").forEach(b => b.onclick = () => { b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); resumoHorario(); });
 ["#hAuto", "#hOn", "#hOff"].forEach(sel => $(sel).addEventListener("input", resumoHorario));
@@ -2144,8 +2158,7 @@ $("#btnHorario").onclick = async () => {
   const dias = (c.tv_days || "1,2,3,4,5").split(",").map(Number);
   $$("#hDias [data-dia]").forEach(b => b.setAttribute("aria-pressed", String(dias.includes(+b.dataset.dia))));
   $("#hExc").innerHTML = "";
-  (c.tv_excecoes || []).filter(e => e.data && e.data >= hojeIso()).sort((a, b) => a.data.localeCompare(b.data))
-    .forEach(e => $("#hExc").append(linhaExc(e)));
+  (c.tv_excecoes || []).filter(valeAinda).sort(ordemExc).forEach(e => $("#hExc").append(linhaExc(e)));
   resumoHorario(); $("#dlgHorario").showModal();
 };
 $("#horarioForm").addEventListener("submit", async e => {
@@ -2154,11 +2167,12 @@ $("#horarioForm").addEventListener("submit", async e => {
   if ($("#hAuto").checked && (!on || !off)) return $("#hErr").textContent = "Preencha os dois horários.";
   if ($("#hAuto").checked && !dias.length) return $("#hErr").textContent = "Escolha pelo menos um dia.";
   if ($("#hAuto").checked && on === off) return $("#hErr").textContent = "Os horários de ligar e desligar precisam ser diferentes.";
-  const exc = lerExcecoes().filter(x => !x.data || x.data >= hojeIso());  // datas que já passaram saem da lista
-  if (exc.some(x => !x.data)) return $("#hErr").textContent = "Escolha a data de cada dia com horário diferente (ou remova a linha).";
-  if (new Set(exc.map(x => x.data)).size !== exc.length) return $("#hErr").textContent = "Há duas linhas com a mesma data.";
+  const exc = lerExcecoes().filter(x => x.semana || !x.data || x.data >= hojeIso());  // datas que já passaram saem da lista
+  if (exc.some(x => !x.semana && !x.data)) return $("#hErr").textContent = "Escolha a data de cada linha \"Numa data\" (ou remova a linha).";
+  const chaves = exc.map(x => x.semana ? "s" + x.semana : x.data);
+  if (new Set(chaves).size !== chaves.length) return $("#hErr").textContent = "Há duas linhas para o mesmo dia.";
   if (exc.some(x => !x.folga && (!x.on || !x.off || x.on === x.off))) return $("#hErr").textContent = "Nos dias com horário diferente, preencha a hora de ligar e a de desligar (diferentes).";
-  exc.sort((a, b) => a.data.localeCompare(b.data));
+  exc.sort(ordemExc);
   const { error } = await sb.from("settings").upsert({ id: 1, tv_auto: $("#hAuto").checked, tv_on_at: on, tv_off_at: off, tv_days: dias.join(","), tv_excecoes: exc, updated_at: new Date().toISOString() });
   if (error) return $("#hErr").textContent = /tv_excecoes/.test(error.message)
     ? "Falta atualizar o banco: rode o supabase/atualizacao_11-12b.sql no Supabase e salve de novo." : "Não foi salvo: " + error.message;
