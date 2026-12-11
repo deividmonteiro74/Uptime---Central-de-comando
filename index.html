@@ -472,6 +472,8 @@ details.fgroup.flat{padding-top:14px}
 #pMon{margin:0 0 var(--s-3)}
 .ctrl-dot{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid var(--amber);box-shadow:0 0 0 4px #f4ab3d40;pointer-events:none}
 .ctrl-vnc{position:relative;height:min(74vh,calc(96vh - 150px));background:#000;border-radius:var(--r-control);overflow:hidden;box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px #222f4a;margin:7px}
+/* seta do mouse sempre visível no VNC: o UltraVNC nem sempre manda o desenho do cursor, e o noVNC esconderia */
+.ctrl-vnc canvas{cursor:default!important}
 .ctrl-vnc:focus-within{box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px var(--amber)}
 .ctrl.vnc [data-antigo],.ctrl.vnc #ctrlView,.ctrl.vnc #ctrlMon,.ctrl.vnc #ctrlRt,.ctrl.vnc [data-ctrl-refresh]{display:none!important}
 .ctrl-bar{display:flex;gap:var(--s-2);flex-wrap:wrap;align-items:center}
@@ -851,7 +853,7 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.2 (11/12)";
+const VERSAO = "8.3 (11/12)";
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
