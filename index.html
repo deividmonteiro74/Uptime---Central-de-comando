@@ -297,7 +297,13 @@ td.nm span{display:inline-flex;align-items:center;gap:10px}
 .st-online{color:var(--ok)} .st-offline{color:var(--bad)} .st-warn{color:var(--amber)} .st-stale,.st-unknown,.st-disabled{color:var(--mute)}
 td .m{color:var(--mute)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.room3d.listing .alertas{display:none}  /* na lista, os problemas já ficam no topo da tabela */
+.room3d.listing .alertas{display:none}
+.tv-resumo{margin:0;color:var(--mute);font-size:14.5px}
+.tv-resumo b{color:var(--ink);font-weight:650}
+.tv-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 var(--s-4)}
+.tv-hor{color:var(--mute);font-size:13px;margin-left:6px}
+.tvtab td .m{font-variant-numeric:tabular-nums}
+.tv-semmac{color:var(--amber)}  /* na lista, os problemas já ficam no topo da tabela */
 .ltools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:var(--s-4)}
 .lfiltros{display:inline-flex;gap:6px;flex-wrap:wrap}
 .lfiltros button{background:#0f1830;border:1px solid var(--line);color:var(--mute);border-radius:var(--r-pill);padding:6px 13px;cursor:pointer;font-weight:560;font-size:13.5px}
@@ -395,6 +401,14 @@ dialog::backdrop{background:#03060ccc;backdrop-filter:blur(4px)}
 .dlg h3{margin:0;font-stretch:125%;font-weight:740;font-size:var(--t-h2);letter-spacing:-.02em}
 .dlg p{margin:-8px 0 0;color:var(--mute);font-size:14px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#dlgHorario{width:min(640px,96vw)}
+.excs{display:grid;gap:8px;margin-bottom:8px}
+.exc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:var(--r-control);background:#0b1326}
+.exc input,.exc select{background:var(--field,#0a1222);border:1px solid #2a3a5c;border-radius:8px;color:var(--ink);padding:7px 9px;font:inherit;font-size:14px}
+#hExc .exc input,#hExc .exc select{width:auto;min-width:0;margin:0}
+#hExc .exc input[type=date]{flex:0 0 165px}
+#hExc .exc input[type=text]{flex:1 1 140px}
+.exc-h{display:inline-flex;gap:6px;align-items:center;color:var(--mute);font-size:13.5px}
 .kind{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .kind label{border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;display:grid;gap:2px;background:#0f1a2e}
 .kind label span{font-size:12.5px;color:var(--mute)}
@@ -487,6 +501,7 @@ details.fgroup.flat{padding-top:14px}
 #dlgZoom form{position:absolute;top:10px;right:10px}
 .aviso{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:70;max-width:min(680px,calc(100vw - 32px));display:flex;align-items:center;gap:14px;flex-wrap:wrap;
   background:var(--surface);border:1px solid #41557c;border-left:4px solid var(--amber);border-radius:var(--r-panel);padding:12px 14px 12px 16px;box-shadow:var(--e-2);font-size:14px;line-height:1.4}
+.ver-lista{margin:0 0 var(--s-4);padding-left:20px;display:grid;gap:6px;color:var(--ink);line-height:1.45}
 .aviso.erro{border-left-color:var(--bad)}
 .aviso-acts{display:flex;gap:6px;margin-left:auto}
 #toast{
@@ -518,7 +533,7 @@ details.fgroup.flat{padding-top:14px}
   table,tbody,tr,td{display:block}
   tr.pick{padding:10px 0;border-bottom:1px solid #1c2a47}
   td{border:0;padding:2px 4px}
-  .lt-img,.lt-tv,.ltab .disp,.lt-hora{display:none}
+  .lt-img,.lt-tv,.ltab .disp,.lt-hora,.tv-mac,.tv-pronta{display:none}
   .grid2{grid-template-columns:1fr}
   .readout{display:none}
   .login{position:relative;left:auto;bottom:auto;margin:max(47vh,370px) auto 0;width:auto;padding:0 20px}
@@ -581,7 +596,7 @@ details.fgroup.flat{padding-top:14px}
     </div>
     <div class="spacer"></div>
     <div class="seg" role="group" aria-label="Forma de exibição">
-      <button data-view="wall" aria-pressed="true">Mural</button><button data-view="list" aria-pressed="false">Lista</button>
+      <button data-view="wall" aria-pressed="true">Mural</button><button data-view="list" aria-pressed="false">Lista</button><button data-view="tvs" aria-pressed="false">TVs</button>
     </div>
     <nav class="tools">
       <button class="btn quiet" id="btnTvs" hidden aria-haspopup="true" aria-expanded="false">TVs</button>
@@ -619,6 +634,23 @@ details.fgroup.flat{padding-top:14px}
       <p id="emptyTxt"></p>
       <button class="btn primary" id="btnNewEmpty" hidden>Cadastrar o primeiro</button>
     </div></div>
+    <div class="listview tvview" id="tvview" hidden>
+      <div class="ltools">
+        <p class="tv-resumo" id="tvResumo"></p>
+        <input class="field-in lbusca" id="tvBusca" type="search" placeholder="Buscar por painel, IP ou MAC" aria-label="Buscar TV por painel, IP ou MAC">
+      </div>
+      <div class="tv-acts" id="tvActs">
+        <button class="btn sm" type="button" data-tvall="on">Ligar todas</button>
+        <button class="btn sm" type="button" data-tvall="off">Desligar todas</button>
+        <button class="btn sm" type="button" data-tvall="open">Abrir a página nas Smart TVs</button>
+        <button class="btn sm" type="button" data-tvall="horario">Horário automático</button>
+        <span class="tv-hor" id="tvHorTxt"></span>
+      </div>
+      <table class="ltab tvtab">
+        <thead><tr><th>TV</th><th>IP</th><th>Marca</th><th class="tv-mac">Endereço físico (MAC)</th><th>Situação</th><th class="tv-pronta">Ligar pela central</th><th class="lt-acao"><span class="sr">Ações</span></th></tr></thead>
+        <tbody id="tvRows"></tbody>
+      </table>
+    </div>
     <div class="listview" id="listview" hidden>
       <div class="ltools">
         <div class="lfiltros" id="lFiltros" role="group" aria-label="Mostrar">
@@ -646,7 +678,7 @@ details.fgroup.flat{padding-top:14px}
 
   <aside class="panel" id="panel" aria-label="Painel selecionado">
     <div class="seg mviews" role="group" aria-label="Forma de exibição">
-      <button data-view="wall" aria-pressed="true">Mural</button><button data-view="list" aria-pressed="false">Lista</button>
+      <button data-view="wall" aria-pressed="true">Mural</button><button data-view="list" aria-pressed="false">Lista</button><button data-view="tvs" aria-pressed="false">TVs</button>
     </div>
     <div id="pBody">
       <div class="seg montabs" id="pMon" hidden role="group" aria-label="Qual monitor ver">
@@ -766,10 +798,24 @@ details.fgroup.flat{padding-top:14px}
         <button type="button" data-dia="1">Seg</button><button type="button" data-dia="2">Ter</button><button type="button" data-dia="3">Qua</button><button type="button" data-dia="4">Qui</button><button type="button" data-dia="5">Sex</button><button type="button" data-dia="6">Sáb</button><button type="button" data-dia="7">Dom</button>
       </div>
     </div>
+    <div class="field"><span class="flabel">Dias com horário diferente</span>
+      <p class="hint" style="margin:0 0 8px">Para feriados, eventos ou um sábado de plantão. Vale só na data escolhida e passa por cima dos dias acima.</p>
+      <div class="excs" id="hExc"></div>
+      <button class="btn quiet sm" type="button" id="hExcAdd">Adicionar um dia</button>
+    </div>
     <p class="hint" id="hHint"></p>
     <p class="err" id="hErr" role="alert"></p>
     <div class="dlg-acts"><button class="btn quiet" type="button" data-close="dlgHorario">Cancelar</button><button class="btn primary" value="save">Salvar horário</button></div>
   </form>
+</dialog>
+
+<dialog id="dlgVersao" aria-labelledby="verTitulo">
+  <div class="dlg">
+    <h3 id="verTitulo">Nova atualização da central</h3>
+    <p id="verTxt"></p>
+    <ul class="ver-lista" id="verLista"></ul>
+    <div class="dlg-acts"><button class="btn quiet" type="button" id="verDepois">Depois</button><button class="btn primary" type="button" id="verAtualizar">Atualizar agora</button></div>
+  </div>
 </dialog>
 
 <dialog id="dlgPass">
@@ -853,7 +899,9 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.3 (11/12)";
+const VERSAO = "8.4 (11/12)";
+// O que mudou nesta versão: aparece na janela de atualização de quem ainda está na versão anterior.
+const NOVIDADES = ["Aba TVs: todas as TVs cadastradas, com IP, marca, painel, endereço físico e situação.", "Esta janela: avisa quando sai uma versão nova da central, com o botão para atualizar.", "Horário automático: dias específicos com outro horário ou com as TVs desligadas o dia todo."];
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -1408,11 +1456,11 @@ function renderHud(){
   $("#btnTvOnAll").hidden = $("#btnTvOffAll").hidden = !(isAdmin() && comTv.length);
   $("#btnHorario").hidden = !isAdmin();
   $("#tvsVazio").hidden = !(isAdmin() && !comTv.length);
-  $("#btnTvs").hidden = !isAdmin() && $("#btnOpenAll").hidden;
+  $("#btnTvs").hidden = true;  // as ações das TVs ficam na aba TVs
   $("#emptyTxt").textContent = isAdmin() ? "Cadastre os computadores e as Smart TVs que a central deve acompanhar." : "Peça ao administrador para cadastrar os painéis.";
   $("#btnNewEmpty").hidden = !isAdmin();
 }
-function renderAll(){ renderHud(); renderAlertas(); if (view === "wall") renderWall(); renderList(); renderPanel(); updateCtrl(); renderProb(); }
+function renderAll(){ renderHud(); renderAlertas(); if (view === "wall") renderWall(); renderList(); renderTvs(); renderPanel(); updateCtrl(); renderProb(); }
 
 /* ---------- tempo no ar (disponibilidade) ---------- */
 // Calculado a partir do histórico: o tempo entre "desligou" e "ligou" conta como fora do ar.
@@ -1447,10 +1495,14 @@ function janelasTv(inicio, fim){
   if (!horario || !horario.tv_auto || !horario.tv_on_at || !horario.tv_off_at) return null;
   const dias = (horario.tv_days || "1,2,3,4,5").split(",").map(Number);
   const [h1, m1] = horario.tv_on_at.split(":").map(Number), [h2, m2] = horario.tv_off_at.split(":").map(Number);
+  const excs = {}; (horario.tv_excecoes || []).forEach(e => { if (e.data) excs[e.data] = e; });
   const out = [], d = new Date(inicio); d.setHours(0, 0, 0, 0);
   for (; +d < fim; d.setDate(d.getDate() + 1)) {
-    if (!dias.includes(d.getDay() || 7)) continue;
-    const a = new Date(d), b = new Date(d); a.setHours(h1, m1, 0, 0); b.setHours(h2, m2, 0, 0);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, ex = excs[iso];
+    if (ex && ex.folga) continue;
+    if (!ex && !dias.includes(d.getDay() || 7)) continue;
+    const [a1, b1] = ex ? ex.on.split(":").map(Number) : [h1, m1], [a2, b2] = ex ? ex.off.split(":").map(Number) : [h2, m2];
+    const a = new Date(d), b = new Date(d); a.setHours(a1, b1, 0, 0); b.setHours(a2, b2, 0, 0);
     if (+b <= +a) b.setDate(b.getDate() + 1);  // desliga depois da meia-noite
     out.push([+a, +b]);
   }
@@ -1644,7 +1696,7 @@ function diffStates(first){
 }
 async function load(first = false){
   try {  // horário das TVs: só para a conta de "tempo no ar"; se falhar, a central segue sem ele
-    sb.from("settings").select("tv_auto,tv_on_at,tv_off_at,tv_days").eq("id", 1).limit(1)
+    sb.from("settings").select("*").eq("id", 1).limit(1)
       .then(({ data: h }) => { if (h && h[0]) horario = h[0]; }, () => {});
   } catch (e) {}
   const { data, error } = await sb.from("devices").select("*").order("name");
@@ -2034,6 +2086,37 @@ $("#loginDefForm").addEventListener("submit", async e => {
 
 /* ---------- horário automático das TVs ---------- */
 const NOMES_DIAS = { 1: "segunda", 2: "terça", 3: "quarta", 4: "quinta", 5: "sexta", 6: "sábado", 7: "domingo" };
+function linhaExc(e = {}){
+  const div = document.createElement("div"); div.className = "exc";
+  div.innerHTML = `<input type="date" data-k="data" aria-label="Data" value="${esc(e.data || "")}">
+    <select data-k="modo" aria-label="O que fazer neste dia"><option value="h">Horário diferente</option><option value="f"${e.folga ? " selected" : ""}>TVs desligadas o dia todo</option></select>
+    <span class="exc-h"><input type="time" data-k="on" aria-label="Ligar às" value="${esc(e.on || "08:00")}">até<input type="time" data-k="off" aria-label="Desligar às" value="${esc(e.off || "12:00")}"></span>
+    <input type="text" data-k="nome" maxlength="40" placeholder="Motivo (opcional)" aria-label="Motivo" value="${esc(e.nome || "")}">
+    <button type="button" class="btn quiet sm" data-rm>Remover</button>`;
+  const sync = () => { div.querySelector(".exc-h").hidden = div.querySelector("[data-k=modo]").value === "f"; resumoHorario(); };
+  div.querySelector("[data-k=modo]").onchange = sync;
+  div.querySelector("[data-rm]").onclick = () => { div.remove(); resumoHorario(); };
+  div.addEventListener("input", resumoHorario);
+  setTimeout(sync); return div;
+}
+function lerExcecoes(){
+  return $$("#hExc .exc").map(div => {
+    const g = k => div.querySelector(`[data-k=${k}]`).value, folga = g("modo") === "f";
+    return { data: g("data"), folga, on: folga ? null : g("on"), off: folga ? null : g("off"), nome: g("nome").trim() };
+  });
+}
+const dataBr = iso => iso ? iso.split("-").reverse().slice(0, 2).join("/") : "";
+const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+function textoExcecoes(lista){
+  const fut = (lista || []).filter(e => e.data && e.data >= hojeIso()).sort((a, b) => a.data.localeCompare(b.data));
+  return fut.map(e => `${dataBr(e.data)}${e.nome ? ` (${e.nome})` : ""}: ${e.folga ? "TVs desligadas" : `liga ${e.on}, desliga ${e.off}`}`).join("; ");
+}
+function textoHorario(){
+  if (!horario || !horario.tv_auto) return "Horário automático desligado.";
+  const ex = textoExcecoes(horario.tv_excecoes);
+  return `Horário automático: liga ${horario.tv_on_at}, desliga ${horario.tv_off_at}, ${textoDias((horario.tv_days || "").split(",").map(Number))}.` + (ex ? ` Dias diferentes: ${ex}.` : "");
+}
+$("#hExcAdd").onclick = () => { const l = linhaExc(); $("#hExc").append(l); l.querySelector("input").focus(); };
 function textoDias(d){
   if (d.length === 7) return "todos os dias";
   const seguidos = d.length >= 3 && d.every((x, i) => i === 0 || x === d[i - 1] + 1);
@@ -2047,7 +2130,8 @@ function resumoHorario(){
   const txt = !$("#hAuto").checked ? "Desligado: as TVs só ligam e desligam quando alguém mandar."
     : !dias.length ? "Escolha pelo menos um dia."
     : `As TVs ligam às ${$("#hOn").value || "--:--"} e desligam às ${$("#hOff").value || "--:--"}, ${textoDias(dias)}.`;
-  $("#hHint").textContent = txt;
+  const ex = $("#hAuto").checked ? textoExcecoes(lerExcecoes()) : "";
+  $("#hHint").textContent = txt + (ex ? ` Dias diferentes: ${ex}.` : "");
 }
 $$("#hDias [data-dia]").forEach(b => b.onclick = () => { b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")); resumoHorario(); });
 ["#hAuto", "#hOn", "#hOff"].forEach(sel => $(sel).addEventListener("input", resumoHorario));
@@ -2059,6 +2143,9 @@ $("#btnHorario").onclick = async () => {
   $("#hAuto").checked = !!c.tv_auto; $("#hOn").value = c.tv_on_at || "07:00"; $("#hOff").value = c.tv_off_at || "19:00";
   const dias = (c.tv_days || "1,2,3,4,5").split(",").map(Number);
   $$("#hDias [data-dia]").forEach(b => b.setAttribute("aria-pressed", String(dias.includes(+b.dataset.dia))));
+  $("#hExc").innerHTML = "";
+  (c.tv_excecoes || []).filter(e => e.data && e.data >= hojeIso()).sort((a, b) => a.data.localeCompare(b.data))
+    .forEach(e => $("#hExc").append(linhaExc(e)));
   resumoHorario(); $("#dlgHorario").showModal();
 };
 $("#horarioForm").addEventListener("submit", async e => {
@@ -2067,9 +2154,15 @@ $("#horarioForm").addEventListener("submit", async e => {
   if ($("#hAuto").checked && (!on || !off)) return $("#hErr").textContent = "Preencha os dois horários.";
   if ($("#hAuto").checked && !dias.length) return $("#hErr").textContent = "Escolha pelo menos um dia.";
   if ($("#hAuto").checked && on === off) return $("#hErr").textContent = "Os horários de ligar e desligar precisam ser diferentes.";
-  const { error } = await sb.from("settings").upsert({ id: 1, tv_auto: $("#hAuto").checked, tv_on_at: on, tv_off_at: off, tv_days: dias.join(","), updated_at: new Date().toISOString() });
-  if (error) return $("#hErr").textContent = "Não foi salvo: " + error.message;
-  horario = { tv_auto: $("#hAuto").checked, tv_on_at: on, tv_off_at: off, tv_days: dias.join(",") }; noAr7.t = 0;
+  const exc = lerExcecoes().filter(x => !x.data || x.data >= hojeIso());  // datas que já passaram saem da lista
+  if (exc.some(x => !x.data)) return $("#hErr").textContent = "Escolha a data de cada dia com horário diferente (ou remova a linha).";
+  if (new Set(exc.map(x => x.data)).size !== exc.length) return $("#hErr").textContent = "Há duas linhas com a mesma data.";
+  if (exc.some(x => !x.folga && (!x.on || !x.off || x.on === x.off))) return $("#hErr").textContent = "Nos dias com horário diferente, preencha a hora de ligar e a de desligar (diferentes).";
+  exc.sort((a, b) => a.data.localeCompare(b.data));
+  const { error } = await sb.from("settings").upsert({ id: 1, tv_auto: $("#hAuto").checked, tv_on_at: on, tv_off_at: off, tv_days: dias.join(","), tv_excecoes: exc, updated_at: new Date().toISOString() });
+  if (error) return $("#hErr").textContent = /tv_excecoes/.test(error.message)
+    ? "Falta atualizar o banco: rode o supabase/atualizacao_11-12b.sql no Supabase e salve de novo." : "Não foi salvo: " + error.message;
+  horario = { tv_auto: $("#hAuto").checked, tv_on_at: on, tv_off_at: off, tv_days: dias.join(","), tv_excecoes: exc }; noAr7.t = 0; renderTvs();
   $("#dlgHorario").close(); toast($("#hAuto").checked ? "Horário salvo. " + $("#hHint").textContent : "Horário automático desligado.");
   logEvent($("#hAuto").checked ? `Horário das TVs: liga ${on}, desliga ${off}` : "Horário automático das TVs desligado");
 });
@@ -2247,6 +2340,60 @@ $("#passForm").addEventListener("submit", async e => {
   $("#dlgPass").close(); toast("Senha alterada.");
 });
 
+/* ---------- aba TVs ---------- */
+// Uma linha por TV: a Smart TV de um painel ou a TV (1ª e 2ª) ligada num computador.
+const MARCA = { samsung: "Samsung", lg: "LG" };
+const ip4 = ip => (ip || "").split(".").reduce((a, n) => a * 256 + (+n || 0), 0);
+function tvsCadastradas(){
+  const out = [];
+  devices.forEach(d => {
+    if (d.kind === "tv") { if (d.address) out.push({ d, campo: "", nome: d.name, onde: "Smart TV", ip: d.address, marca: d.brand, mac: d.tv_mac, st: d.tv_status }); return; }
+    [["", "TV"], ["2", "TV 2"]].forEach(([c, rot]) => {
+      const ip = d[`tv${c}_address`];
+      if (ip) out.push({ d, campo: c, nome: `${rot} de ${d.name}`, onde: `${typeLabel(d)}, ${d.address || "sem IP"}`, ip, marca: d[`tv${c}_brand`], mac: d[`tv${c}_mac`], st: d[`tv${c}_status`] });
+    });
+  });
+  return out.sort((a, b) => ip4(a.ip) - ip4(b.ip));
+}
+let tvBusca = "";
+function renderTvs(){
+  if (view !== "tvs") return;
+  const todas = tvsCadastradas(), q = tvBusca.trim().toLowerCase();
+  const lista = todas.filter(t => !q || `${t.nome} ${t.ip} ${t.mac || ""} ${t.d.name}`.toLowerCase().includes(q));
+  const ligadas = todas.filter(t => t.st === "on").length, desl = todas.filter(t => t.st === "off" || t.st === "standby").length;
+  $("#tvResumo").innerHTML = todas.length
+    ? `<b>${todas.length} ${todas.length === 1 ? "TV cadastrada" : "TVs cadastradas"}</b>: ${ligadas} ${ligadas === 1 ? "ligada" : "ligadas"}, ${desl} ${desl === 1 ? "desligada" : "desligadas"}${todas.length - ligadas - desl ? `, ${todas.length - ligadas - desl} sem leitura` : ""}.`
+    : "Nenhuma TV cadastrada ainda. Para uma TV ligada num computador: clique no computador, depois em Editar, e preencha o IP da TV. Para uma Smart TV sozinha: Novo painel › Smart TV.";
+  $("#tvHorTxt").textContent = textoHorario();
+  $("#tvActs").hidden = !isAdmin() || !todas.length;
+  const adm = isAdmin();
+  const html = lista.map(t => {
+    const off = t.d.enabled === false;
+    const acoes = !adm || off ? "" : `${t.st === "on" ? `<button class="btn sm" type="button" data-tvacao="tv_off" data-id="${t.d.id}">Desligar</button>`
+        : `<button class="btn sm" type="button" data-tvacao="tv_on" data-id="${t.d.id}">Ligar</button>`}${t.d.kind === "tv" && t.d.monitor_url && t.st === "on" ? ` <button class="btn sm quiet" type="button" data-tvacao="open_tv" data-id="${t.d.id}">Abrir a página</button>` : ""}`;
+    return `<tr class="pick${t.d.id === selId ? " sel" : ""}" data-id="${t.d.id}" data-tvver="${t.d.id}" tabindex="0">
+      <td class="nm"><span><i class="lamp ${t.st === "on" ? "online" : t.st ? "offline" : "stale"}"></i>${esc(t.nome)}</span><small>${esc(t.onde)}${off ? ", painel desabilitado" : ""}</small></td>
+      <td><span class="m">${esc(t.ip)}</span></td>
+      <td>${esc(MARCA[(t.marca || "").toLowerCase()] || "Não informada")}</td>
+      <td class="tv-mac"><span class="m">${t.mac ? esc(t.mac.toUpperCase()) : "Ainda não aprendido"}</span></td>
+      <td><span class="tv-${t.st || "x"}">${TV_CURTO[t.st] || "Sem leitura"}</span></td>
+      <td class="tv-pronta">${t.mac ? "Pronta" : `<span class="tv-semmac">Falta ligar uma vez pelo controle</span>`}</td>
+      <td class="lt-acao">${acoes}</td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="lvazio">${q ? `Nenhuma TV com “${esc(tvBusca.trim())}”.` : "Nenhuma TV cadastrada."}</td></tr>`;
+  if ($("#tvRows")._html !== html) { $("#tvRows").innerHTML = html; $("#tvRows")._html = html; }
+}
+$("#tvBusca").addEventListener("input", e => { tvBusca = e.target.value; renderTvs(); });
+$("#tvRows").addEventListener("click", e => {
+  const b = e.target.closest("[data-tvacao]");
+  if (b) { e.stopPropagation(); return acaoRapida(b.dataset.tvacao, b.dataset.id, b); }
+  const tr = e.target.closest("tr[data-tvver]"); if (!tr) return;
+  setView("wall"); select(tr.dataset.tvver, false); renderAlertas();
+});
+$("#tvActs").addEventListener("click", e => {
+  const b = e.target.closest("[data-tvall]"); if (!b) return;
+  ({ on: () => todasAsTvs("tv_on"), off: () => todasAsTvs("tv_off"), open: () => $("#btnOpenAll").click(), horario: () => $("#btnHorario").click() })[b.dataset.tvall]();
+});
+
 /* ---------- mural ao vivo ---------- */
 // O agente manda uma miniatura pelo canal "mural" do Realtime assim que a tela de um painel muda.
 // Ela vale por 2 min; depois disso (ou sem o Realtime), o mural volta para a imagem do Storage.
@@ -2290,18 +2437,27 @@ function mostrarAviso(txt, recarregar, erro){
 $("#avisoBtn").onclick = () => location.reload();
 $("#avisoFechar").onclick = () => { $("#aviso").hidden = true; avisoFechado = $("#avisoTxt").textContent; };
 let avisoFechado = "", versaoNova = null;
+let versaoAdiada = 0;
 async function conferirVersaoCentral(){
   try {
     const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
-    const m = r.ok && (await r.text()).match(/const VERSAO = "([^"]+)"/);
+    const html = r.ok ? await r.text() : "";
+    const m = html.match(/const VERSAO = "([^"]+)"/);
     if (!m || m[1] === VERSAO) return;
     versaoNova = m[1];
+    let novidades = [];
+    try { novidades = JSON.parse((html.match(/const NOVIDADES = (\[.*?\]);/) || [])[1] || "[]"); } catch (e) {}
     const parada = Date.now() - lastInteract > 120000 && !document.querySelector("dialog[open]");
-    if (parada) return location.reload();
-    const txt = `Saiu a versão ${versaoNova} da central. Recarregue para usar.`;
-    if (avisoFechado !== txt) mostrarAviso(txt, true);
+    if (parada) return location.reload();  // central parada (num telão, por exemplo): atualiza sozinha
+    if (Date.now() < versaoAdiada || document.querySelector("dialog[open]")) return;  // não interrompe quem está numa janela
+    $("#verTxt").textContent = `A versão ${versaoNova} da central já está publicada. Você está na ${VERSAO}.`;
+    $("#verLista").innerHTML = novidades.map(n => `<li>${esc(n)}</li>`).join("");
+    $("#verLista").hidden = !novidades.length;
+    $("#dlgVersao").showModal();
   } catch (e) {}
 }
+$("#verAtualizar").onclick = () => location.reload();
+$("#verDepois").onclick = () => { versaoAdiada = Date.now() + 30 * 60000; $("#dlgVersao").close(); };
 let agenteInfo = null;
 async function conferirAgente(){
   try {
@@ -2326,8 +2482,8 @@ async function conferirAgente(){
 function setView(v){
   view = v;
   $$("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
-  $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
-  $("#room3d").classList.toggle("listing", v === "list");
+  $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list"; $("#tvview").hidden = v !== "tvs";
+  $("#room3d").classList.toggle("listing", v !== "wall");
   try { localStorage.setItem("uptime_view", v); } catch (e) {}
   renderAll();
 }
