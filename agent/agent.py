@@ -73,7 +73,7 @@ def _intervalo(nome, novo, antigo):
 
 CHECK_EVERY = int(_intervalo("CHECK_INTERVAL", 20, 30))        # testar a conexão de cada painel
 SHOT_EVERY = int(_intervalo("SHOT_INTERVAL", 30, 90))          # capturar a tela dos VNC
-VERSAO_AGENTE = "8.8"  # sobe junto com o versao.json a cada versão
+VERSAO_AGENTE = "8.9"  # sobe junto com o versao.json a cada versão
 PREVIEW_EVERY = int(os.environ.get("PREVIEW_INTERVAL", 180))   # prévia das TVs
 COMMAND_EVERY = float(_intervalo("COMMAND_INTERVAL", 2, 4))   # procurar comandos da central
 DEVICES_EVERY = int(os.environ.get("DEVICES_INTERVAL", 60))    # reler a lista de painéis
@@ -727,6 +727,7 @@ class Transmissao(threading.Thread):
                 self.enviar()
         except Exception as e:
             self.falhou = str(e) or type(e).__name__
+            _vnc_recusado(d, self.falhou)
         finally:
             try:
                 c.timeout = 5
@@ -857,6 +858,12 @@ class MuralVivo(threading.Thread):
         self.d, self.parar, self.falhou = dict(d), False, None
         self.arq = os.path.join(TEMP, f"mural_{d['id'][:8]}.bmp")
         self.mini_ant, self.envio_em, self.storage_em, self.mudou = None, 0.0, 0.0, False
+        # rapido: alguém com este painel aberto como administrador -> tempo real (tela inteira ou só o pedaço
+        # que mudou) pelo canal do painel, pela mesma conexão. olhado: painel aberto -> Storage a cada LIVE_EVERY s.
+        self.rapido, self.olhado = False, False
+        self.tx = Transmissao(d)   # só reaproveita a lógica de envio; a linha de execução dela não é iniciada
+        self.tx.arq = self.arq
+        self.rt_em = 0.0
 
     def run(self):
         from vncdotool import api
@@ -865,24 +872,34 @@ class MuralVivo(threading.Thread):
             c = api.connect(f"{d['address']}::{d.get('port') or 5900}", password=cofre.senha_vnc(d["name"], d["id"]), timeout=15)
         except Exception as e:
             self.falhou = str(e) or type(e).__name__
+            _vnc_recusado(d, self.falhou)
             return
         try:
             c.captureScreen(self.arq)
+            _vnc_ok(d["id"])
             self.processar(forcar=True)
-            c.timeout = 2.0
             while not self.parar:
+                c.timeout = 0.5 if self.rapido else 2.0
                 esvaziar(c)
+                mudou_agora = False
                 try:
-                    c.captureScreen(self.arq, incremental=True)  # volta assim que algo muda (ou em 2 s)
-                    self.mudou = True
+                    c.captureScreen(self.arq, incremental=True)  # volta assim que algo muda
+                    self.mudou = mudou_agora = True
                 except TimeoutError:
                     pass
                 if self.parar:
                     break
-                if (self.mudou and time.time() - self.envio_em >= MURAL_PASSO) or time.time() - self.storage_em >= SHOT_EVERY:
+                if self.rapido and _rt["modo"] != "nao" and (mudou_agora or time.time() - self.rt_em >= 10):
+                    self.rt_em = time.time()
+                    try:
+                        self.tx.enviar(primeira=self.tx.ultima is None)
+                    except Exception:
+                        pass
+                guardar = LIVE_EVERY if self.olhado else SHOT_EVERY
+                if (self.mudou and time.time() - self.envio_em >= MURAL_PASSO) or time.time() - self.storage_em >= guardar:
                     self.processar()
                 falta = MURAL_PASSO - (time.time() - self.envio_em)
-                if self.mudou and falta > 0:
+                if self.mudou and falta > 0 and not self.rapido:
                     time.sleep(falta)  # limita a uma miniatura a cada MURAL_PASSO s
         except Exception as e:
             self.falhou = str(e) or type(e).__name__
@@ -917,7 +934,7 @@ class MuralVivo(threading.Thread):
             self.envio_em = time.time()
             if enviar_mural(d, mini, img.width, img.height):
                 self.mini_ant = mini
-        if forcar or time.time() - self.storage_em >= SHOT_EVERY:
+        if forcar or time.time() - self.storage_em >= (LIVE_EVERY if self.olhado else SHOT_EVERY):
             self.storage_em = time.time()
             try:
                 vivo = dev_vivo(d)
@@ -929,6 +946,25 @@ class MuralVivo(threading.Thread):
                 log(f"[{d['name']}] mural ao vivo: não consegui guardar a imagem ({e})")
 
 
+_vnc_pausa = {}  # id -> até quando não abrir conexões novas (o VNC recusou)
+
+
+def _vnc_recusado(d, motivo):
+    """O UltraVNC recusa quem conecta demais ("Your connection has been rejected"). Insistir piora: ele
+    bloqueia o IP por mais tempo. Então espera 2 min sem abrir conexão nova com este painel."""
+    if "rejected" in motivo.lower() or "refused" in motivo.lower():
+        _vnc_pausa[d["id"]] = time.time() + 120
+        log(f"[{d['name']}] o VNC recusou a conexão; espero 2 min antes de tentar de novo.")
+
+
+def _vnc_ok(dev_id):
+    _vnc_pausa.pop(dev_id, None)
+
+
+def vnc_em_pausa(dev_id):
+    return time.time() < _vnc_pausa.get(dev_id, 0)
+
+
 def mural_ativo(dev_id):
     """True se o mural ao vivo deste painel está guardando as imagens (tela apagada não conta: aí o laço
     principal volta a capturar e acorda o monitor)."""
@@ -936,8 +972,14 @@ def mural_ativo(dev_id):
     return bool(m and m.is_alive() and time.time() - m.storage_em < 2 * SHOT_EVERY + 10)
 
 
-def atualizar_mural(devs, aberta):
-    """Liga uma conexão de mural ao vivo para cada computador com VNC no ar enquanto a central está aberta."""
+def mural_vivo(dev_id):
+    m = _murais.get(dev_id)
+    return m if (m and m.is_alive()) else None
+
+
+def atualizar_mural(devs, aberta, rapidos=(), olhados=()):
+    """Liga uma conexão de mural ao vivo para cada computador com VNC no ar enquanto a central está aberta.
+    Essa conexão também faz o tempo real e as imagens do painel aberto: uma conexão só por computador."""
     querem = set()
     if MURAL_VIVO and aberta:
         querem = {d["id"] for d in devs if d["kind"] == "vnc" and d.get("enabled") and d.get("status") == "online"
@@ -950,10 +992,13 @@ def atualizar_mural(devs, aberta):
             m.parar = True
             _murais.pop(dev_id, None)
     for d in devs:
-        if d["id"] in querem and d["id"] not in _murais and time.time() - _mural_falhou.get(d["id"], 0) > 120:
+        if d["id"] in querem and d["id"] not in _murais and time.time() - _mural_falhou.get(d["id"], 0) > 120 \
+                and not vnc_em_pausa(d["id"]):
             m = MuralVivo(d)
             _murais[d["id"]] = m
             m.start()
+    for dev_id, m in _murais.items():
+        m.rapido, m.olhado = dev_id in rapidos, dev_id in olhados
 
 
 @com_trava
@@ -1908,9 +1953,12 @@ def main():
             _rapidos.update(d["id"] for d, rap in vivos if rap)
             if vivos:
                 _olhando["t"] = time.time()  # central aberta: comandos e laço mais rápidos (sem parar as capturas)
-            parar_transmissoes(_rapidos)
-            atualizar_mural(devs, bool(_assistidos_cache["linhas"]))  # alguém com a central aberta
+            atualizar_mural(devs, bool(_assistidos_cache["linhas"]), _rapidos, {d["id"] for d, _ in vivos})
+            com_mural = {d["id"] for d, _ in vivos if mural_vivo(d["id"])}
+            parar_transmissoes(_rapidos - com_mural)  # o mural ao vivo já faz o tempo real desses
             for d, rap in vivos[:3]:
+                if d["id"] in com_mural or vnc_em_pausa(d["id"]):
+                    continue  # a conexão do mural ao vivo cuida da tela (ou o VNC pediu um tempo)
                 if rap and TRANSMISSAO and transmissao(d):
                     continue  # a transmissão contínua cuida da tela
                 passo = FAST_EVERY if rap else LIVE_EVERY
@@ -1973,7 +2021,7 @@ def main():
                           if (d["kind"] == "vnc" and status_ant.get(d["id"]) and tem_senha(d))
                           or (d["kind"] in ("tv", "pc") and d.get("monitor_url"))]
             candidatos = [d for d in candidatos if t - last_shot.get(d["id"], 0) >= intervalo(d)
-                          and t >= _espera_ate.get(d["id"], 0) and not mural_ativo(d["id"])]
+                          and t >= _espera_ate.get(d["id"], 0) and not mural_ativo(d["id"]) and not vnc_em_pausa(d["id"])]
             if candidatos and time.time() - _ultimo_controle < 30:
                 # alguém está mexendo num PC agora: só as capturas rápidas de VNC (sem prévias de página, que demoram)
                 candidatos = [d for d in candidatos if d["kind"] == "vnc" and t - last_shot.get(d["id"], 0) >= 2 * SHOT_EVERY]
