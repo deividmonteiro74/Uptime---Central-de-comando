@@ -899,9 +899,9 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.5 (11/12)";
+const VERSAO = "8.6 (11/12)";
 // O que mudou nesta versão: aparece na janela de atualização de quem ainda está na versão anterior.
-const NOVIDADES = ["Aba TVs: todas as TVs cadastradas, com IP, marca, painel, endereço físico e situação.", "Esta janela: avisa quando sai uma versão nova da central, com o botão para atualizar.", "Horário automático: horário diferente toda semana num dia (ex.: sexta desliga mais cedo) ou numa data, ou TVs desligadas o dia todo."];
+const NOVIDADES = ["Horário automático: horário diferente toda semana num dia (ex.: toda sexta desliga uma hora mais cedo) ou numa data, ou TVs desligadas o dia todo.", "Esta janela agora aparece sempre: antes de atualizar, ou logo depois, quando a central se atualizou sozinha por estar parada.", "A central procura versão nova a cada minuto e também quando você volta para a aba dela.", "Aba TVs: todas as TVs cadastradas, com IP, marca, painel e situação."];
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -2452,6 +2452,32 @@ $("#avisoBtn").onclick = () => location.reload();
 $("#avisoFechar").onclick = () => { $("#aviso").hidden = true; avisoFechado = $("#avisoTxt").textContent; };
 let avisoFechado = "", versaoNova = null;
 let versaoAdiada = 0;
+let verModo = "nova", verFechaT = 0;
+function janelaVersao(modo, versao, novidades){
+  verModo = modo;
+  $("#verTitulo").textContent = modo === "nova" ? "Nova atualização da central" : "A central foi atualizada";
+  $("#verTxt").textContent = modo === "nova"
+    ? `A versão ${versao} da central já está publicada. Você está na ${VERSAO}.`
+    : `Você está na versão ${VERSAO}.` + (novidades.length ? " O que mudou:" : "");
+  $("#verLista").innerHTML = novidades.map(n => `<li>${esc(n)}</li>`).join("");
+  $("#verLista").hidden = !novidades.length;
+  $("#verDepois").hidden = modo !== "nova";
+  $("#verAtualizar").textContent = modo === "nova" ? "Atualizar agora" : "Entendi";
+  if (!$("#dlgVersao").open) $("#dlgVersao").showModal();
+  // num telão ninguém fecha a janela: depois de 2 min sem uso, ela some sozinha
+  clearTimeout(verFechaT);
+  if (modo !== "nova") verFechaT = setTimeout(function fecha(){
+    if (Date.now() - lastInteract < 120000) return (verFechaT = setTimeout(fecha, 30000));
+    $("#dlgVersao").close();
+  }, 120000);
+}
+function guardarVersaoVista(v){ try { localStorage.setItem("uptime_versao_vista", v); } catch (e) {} }
+// Ao abrir uma versão que esta pessoa ainda não viu (ou depois da recarga automática), mostra o que mudou.
+function mostrarNovidades(){
+  let vista = null; try { vista = localStorage.getItem("uptime_versao_vista"); } catch (e) {}
+  guardarVersaoVista(VERSAO);
+  if (vista !== VERSAO && NOVIDADES.length && !document.querySelector("dialog[open]")) janelaVersao("feita", VERSAO, NOVIDADES);
+}
 async function conferirVersaoCentral(){
   try {
     const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" });
@@ -2462,16 +2488,20 @@ async function conferirVersaoCentral(){
     let novidades = [];
     try { novidades = JSON.parse((html.match(/const NOVIDADES = (\[.*?\]);/) || [])[1] || "[]"); } catch (e) {}
     const parada = Date.now() - lastInteract > 120000 && !document.querySelector("dialog[open]");
-    if (parada) return location.reload();  // central parada (num telão, por exemplo): atualiza sozinha
-    if (Date.now() < versaoAdiada || document.querySelector("dialog[open]")) return;  // não interrompe quem está numa janela
-    $("#verTxt").textContent = `A versão ${versaoNova} da central já está publicada. Você está na ${VERSAO}.`;
-    $("#verLista").innerHTML = novidades.map(n => `<li>${esc(n)}</li>`).join("");
-    $("#verLista").hidden = !novidades.length;
-    $("#dlgVersao").showModal();
+    if (parada) return location.reload();  // central parada (num telão): atualiza sozinha e, ao abrir, mostra o que mudou
+    if (Date.now() < versaoAdiada) return;
+    if ($("#dlgVersao").open && verModo === "nova") return;
+    if (document.querySelector("dialog[open]:not(#dlgVersao)")) return;  // não interrompe quem está numa janela
+    janelaVersao("nova", versaoNova, novidades);
   } catch (e) {}
 }
-$("#verAtualizar").onclick = () => location.reload();
+$("#verAtualizar").onclick = () => {
+  if (verModo !== "nova") return $("#dlgVersao").close();
+  guardarVersaoVista(versaoNova); location.reload();  // já viu as novidades aqui; não mostra de novo após recarregar
+};
 $("#verDepois").onclick = () => { versaoAdiada = Date.now() + 30 * 60000; $("#dlgVersao").close(); };
+// confere também quando a pessoa volta para a aba da central
+document.addEventListener("visibilitychange", () => { if (!document.hidden && me) conferirVersaoCentral(); });
 let agenteInfo = null;
 async function conferirAgente(){
   try {
@@ -2555,9 +2585,9 @@ async function start(user){
   view = v; $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
   await load(true); setView(view);
   conferirAgente(); setInterval(conferirAgente, 60000); ligarMural();
-  setInterval(conferirVersaoCentral, 180000);
+  setInterval(conferirVersaoCentral, 60000);
   // deixa o chip quase terminar de se desenhar; se os painéis demoraram mais que isso, some na hora
-  setTimeout(() => { splash.classList.add("saindo"); setTimeout(() => { splash.hidden = true; }, 460); },
+  setTimeout(() => { splash.classList.add("saindo"); setTimeout(() => { splash.hidden = true; mostrarNovidades(); }, 460); },
     reduceMotion ? 0 : Math.max(0, 1500 - (Date.now() - t0)));
   // tempo real: aplica a linha que mudou, sem baixar a lista inteira de novo (economiza tráfego)
   sb.channel("devices").on("postgres_changes", { event: "*", schema: "public", table: "devices" }, applyChange)
