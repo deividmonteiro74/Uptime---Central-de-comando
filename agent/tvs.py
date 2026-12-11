@@ -176,6 +176,12 @@ def app_na_frente(host, marca):
         return None
     if marca != "lg":
         v = _navegador_visivel(host)
+        if v:
+            _nav_ja_visto.add(host)
+        elif v is False and host not in _nav_ja_visto:
+            # nunca vimos um navegador "na tela" nesta TV: ela pode usar outro aplicativo para a página,
+            # e aí a resposta "não está na tela" não quer dizer nada. Não acusa.
+            return None
         return None if v is None else ("browser" if v else "other")
     if not os.path.exists(_arquivo_token("lg", host) + ".json"):
         return None  # nunca autorizada: não fica pedindo autorização na tela da TV
@@ -324,6 +330,7 @@ def desligar(host, marca, porta=None):
 
 # Navegador da Samsung: "org.tizen.browser" nas TVs até 2021; "Internet" (3201907018807) nas mais novas.
 NAVEGADORES_SAMSUNG = ["org.tizen.browser", "3201907018807"]
+_nav_ja_visto = set()  # TVs em que algum desses navegadores já apareceu na tela (a conferência vale para elas)
 _nav_da_tv = {}
 
 
@@ -404,6 +411,7 @@ def _samsung(host, url, porta=None):
         _samsung_abrir_app(host, a, tipo, url, porta)
         v = _esperar_navegador(host, 10)
         if v:
+            _nav_ja_visto.add(host)
             return "Página aberta no navegador da TV Samsung."
         if v is None:
             return "Comando enviado. Esta TV não informa qual aplicativo está na tela; confira se a página abriu."

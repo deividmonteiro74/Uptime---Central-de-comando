@@ -22,6 +22,28 @@ from PIL import Image, ImageChops
 import cofre  # também carrega o .env
 import tvs
 
+
+def _conexao_vnc_segura():
+    """O vncdotool liga a rede dele na primeira conexão. Com várias conexões abrindo ao mesmo tempo (mural ao
+    vivo, controle, capturas), duas podiam tentar ligar a rede juntas. A trava deixa só uma por vez nesse
+    instante; a conexão em si continua em paralelo, porque o connect volta antes de falar com o VNC."""
+    try:
+        from vncdotool import api
+    except Exception:
+        return
+    if getattr(api.connect, "_com_trava", False):
+        return
+    original, trava_conexao = api.connect, threading.Lock()
+
+    def connect(*a, **k):
+        with trava_conexao:
+            return original(*a, **k)
+    connect._com_trava = True
+    api.connect = connect
+
+
+_conexao_vnc_segura()
+
 if not hasattr(tvs, "alvo"):  # agent.py novo com tvs.py antigo: segue funcionando, sem as funções novas de TV
     print("ATENÇÃO: o tvs.py desta pasta é de uma versão antiga. Troque pelo tvs.py novo para ver e ligar as TVs.",
           flush=True)
@@ -51,7 +73,7 @@ def _intervalo(nome, novo, antigo):
 
 CHECK_EVERY = int(_intervalo("CHECK_INTERVAL", 20, 30))        # testar a conexão de cada painel
 SHOT_EVERY = int(_intervalo("SHOT_INTERVAL", 30, 90))          # capturar a tela dos VNC
-VERSAO_AGENTE = "8.5"  # sobe junto com o versao.json a cada versão
+VERSAO_AGENTE = "8.6"  # sobe junto com o versao.json a cada versão
 PREVIEW_EVERY = int(os.environ.get("PREVIEW_INTERVAL", 180))   # prévia das TVs
 COMMAND_EVERY = float(_intervalo("COMMAND_INTERVAL", 2, 4))   # procurar comandos da central
 DEVICES_EVERY = int(os.environ.get("DEVICES_INTERVAL", 60))    # reler a lista de painéis
@@ -315,6 +337,34 @@ def diferenca(a, b):
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
 
+# Comparação com a tela de referência. Painéis com números e células coloridas mudam o tempo todo, então
+# o agente aprende quais pontos da tela variam quando ela está normal e compara só os que ficam parados
+# (cabeçalho, menu lateral, fundo). Uma janela diferente muda justamente esses pontos.
+_faixa = {}      # id -> {"min": bytearray, "max": bytearray, "n": capturas aprendidas, "ref": ref_hash}
+_estranha = {}   # id -> hora em que a tela começou a parecer diferente
+_normal = {}     # id -> hora em que a tela voltou a parecer normal
+ESTRANHA_POR = float(os.environ.get("ESTRANHA_POR", 75))  # segundos seguidos diferente antes de acusar
+
+
+def _fora_do_normal(d, sig):
+    """Devolve (diferente?, aprender?) comparando a captura com a referência e com a variação aprendida."""
+    ref = bytes.fromhex(d["ref_hash"])
+    if len(ref) != len(sig):
+        return False, False
+    f = _faixa.get(d["id"])
+    if not f or f["ref"] != d["ref_hash"]:
+        f = _faixa[d["id"]] = {"min": bytearray(ref), "max": bytearray(ref), "n": 0, "ref": d["ref_hash"]}
+    if f["n"] < 12:  # ainda aprendendo (uns 6 min): só acusa mudança grande na tela inteira
+        return diferenca(ref, sig) > 34, True
+    parados = [i for i in range(len(sig)) if f["max"][i] - f["min"][i] <= 24]
+    if len(parados) < len(sig) * 0.12:  # tela quase toda dinâmica: compara tudo, com folga maior
+        return diferenca(ref, sig) > 40, True
+    fora = [max(0, sig[i] - (f["max"][i] + 10), (f["min"][i] - 10) - sig[i]) for i in parados]
+    media = sum(fora) / len(fora)
+    longe = sum(1 for x in fora if x > 25) / len(fora)
+    return (media > 12 or longe > 0.35), True
+
+
 def analisar(d, img):
     """Compara a captura com a anterior (troca de janela) e com a tela de referência."""
     sig = assinatura(img)
@@ -322,16 +372,36 @@ def analisar(d, img):
     _assinatura[d["id"]] = sig
     if ant and diferenca(ant, sig) > 30:
         evento(d, "screen_change", "A tela mudou bastante (troca de janela ou de página)", repetir_apos=180)
-    if d.get("ref_hash"):
-        dif = diferenca(bytes.fromhex(d["ref_hash"]), sig)
-        if d.get("screen_ok") is not False and dif > 26:
+    if not d.get("ref_hash"):
+        return sig
+    diferente, pode_aprender = _fora_do_normal(d, sig)
+    agora = time.time()
+    if diferente:
+        _normal.pop(d["id"], None)
+        desde = _estranha.setdefault(d["id"], agora)
+        if d.get("screen_ok") is not False and agora - desde >= ESTRANHA_POR:
             d["screen_ok"] = False
             rest("PATCH", f"devices?id=eq.{d['id']}", json={"screen_ok": False})
-            evento(d, "screen_odd", "Tela diferente da tela de referência")
-        elif d.get("screen_ok") is not True and dif < 16:
+            evento(d, "screen_odd", f"Tela diferente da tela de referência há mais de {int(ESTRANHA_POR)} s")
+        return sig
+    _estranha.pop(d["id"], None)
+    if pode_aprender and d.get("screen_ok") is not False:  # aprende a variação normal só com a tela normal
+        f = _faixa[d["id"]]
+        for i, v in enumerate(sig):
+            if v < f["min"][i]:
+                f["min"][i] = v
+            elif v > f["max"][i]:
+                f["max"][i] = v
+        f["n"] += 1
+    antes = d.get("screen_ok")
+    if antes is not True:
+        desde = _normal.setdefault(d["id"], agora)
+        if antes is None or agora - desde >= 20:
             d["screen_ok"] = True
+            _normal.pop(d["id"], None)
             rest("PATCH", f"devices?id=eq.{d['id']}", json={"screen_ok": True})
-            evento(d, "screen_ok", "Tela voltou ao normal")
+            if antes is False:
+                evento(d, "screen_ok", "Tela voltou ao normal")
     return sig
 
 
@@ -711,6 +781,8 @@ def transmissao(d):
         return True
     if t and t.falhou:
         log(f"[{d['name']}] transmissão contínua indisponível ({t.falhou}); usando uma imagem a cada {FAST_EVERY:g} s.")
+        evento(d, "error", f"Tempo real indisponível agora ({t.falhou}); a central mostra uma imagem a cada "
+                           f"{LIVE_EVERY:g} s.", repetir_apos=3600)
         _transmissao_falhou[d["id"]] = time.time()
         _transmissoes.pop(d["id"], None)
     if time.time() - _transmissao_falhou.get(d["id"], 0) < 60 or _rt["modo"] == "nao":
@@ -726,6 +798,143 @@ def parar_transmissoes(ids_rapidos):
         if dev_id not in ids_rapidos:
             t.parar = True
             _transmissoes.pop(dev_id, None)
+
+
+# ---------------- mural ao vivo (central aberta) ----------------
+# Com alguém olhando a central, cada computador com VNC ganha uma conexão própria que pede só o que muda,
+# como um visualizador VNC. A miniatura nova sai pelo Realtime (canal "mural") assim que a tela muda,
+# no máximo a cada MURAL_PASSO s por painel. A cada SHOT_EVERY s a mesma imagem vai para o Storage
+# (histórico, tela de referência e quem não recebe o Realtime). Fechou a central: as conexões fecham.
+MURAL_VIVO = os.environ.get("MURAL_VIVO", "1") != "0"
+MURAL_PASSO = float(os.environ.get("MURAL_PASSO", 2))
+_murais = {}           # id -> MuralVivo
+_mural_falhou = {}     # id -> hora da falha (espera 2 min para tentar de novo)
+_mural_rt = {"ok": None, "falhou_em": 0}
+
+
+def enviar_mural(d, jpeg, w, h):
+    if _mural_rt["ok"] is False and time.time() - _mural_rt["falhou_em"] < 300:
+        return False
+    try:
+        r = requests.post(f"{URL}/realtime/v1/api/broadcast", headers={**H, "Content-Type": "application/json"},
+                          json={"messages": [{"topic": "mural", "event": "mini", "private": True, "payload": {
+                              "id": d["id"], "img": base64.b64encode(jpeg).decode(), "w": w, "h": h, "t": now()}}]},
+                          timeout=10)
+        ok, erro = r.status_code < 300, f"{r.status_code} {r.text[:120]}"
+    except Exception as e:
+        ok, erro = False, str(e)
+    if ok and _mural_rt["ok"] is not True:
+        log("Mural ao vivo ligado: as miniaturas vão pelo Realtime assim que a tela muda.")
+    if not ok and _mural_rt["ok"] is not False:
+        log(f"O Realtime recusou o mural ao vivo ({erro}). O mural segue com imagem do Storage a cada {SHOT_EVERY} s.")
+        _mural_rt["falhou_em"] = time.time()
+    _mural_rt["ok"] = ok
+    return ok
+
+
+class MuralVivo(threading.Thread):
+    def __init__(self, d):
+        super().__init__(daemon=True)
+        self.d, self.parar, self.falhou = dict(d), False, None
+        self.arq = os.path.join(TEMP, f"mural_{d['id'][:8]}.bmp")
+        self.mini_ant, self.envio_em, self.storage_em, self.mudou = None, 0.0, 0.0, False
+
+    def run(self):
+        from vncdotool import api
+        d = self.d
+        try:
+            c = api.connect(f"{d['address']}::{d.get('port') or 5900}", password=cofre.senha_vnc(d["name"], d["id"]), timeout=15)
+        except Exception as e:
+            self.falhou = str(e) or type(e).__name__
+            return
+        try:
+            c.captureScreen(self.arq)
+            self.processar(forcar=True)
+            c.timeout = 2.0
+            while not self.parar:
+                esvaziar(c)
+                try:
+                    c.captureScreen(self.arq, incremental=True)  # volta assim que algo muda (ou em 2 s)
+                    self.mudou = True
+                except TimeoutError:
+                    pass
+                if self.parar:
+                    break
+                if (self.mudou and time.time() - self.envio_em >= MURAL_PASSO) or time.time() - self.storage_em >= SHOT_EVERY:
+                    self.processar()
+                falta = MURAL_PASSO - (time.time() - self.envio_em)
+                if self.mudou and falta > 0:
+                    time.sleep(falta)  # limita a uma miniatura a cada MURAL_PASSO s
+        except Exception as e:
+            self.falhou = str(e) or type(e).__name__
+        finally:
+            try:
+                c.timeout = 5
+                c.disconnect()
+            except Exception:
+                pass
+            try:
+                os.remove(self.arq)
+            except OSError:
+                pass
+
+    def processar(self, forcar=False):
+        d = self.d
+        img = None
+        for _ in range(3):
+            try:
+                img = Image.open(self.arq).convert("RGB")
+                break
+            except OSError:
+                time.sleep(0.05)
+        if img is None:
+            return
+        self.mudou = False
+        if tela_preta(self.arq):
+            return  # tela apagada: o laço principal cuida de acordar o monitor
+        largo = img.width / max(1, img.height) > 2.4
+        mini = _jpeg(img, (960, 270) if largo else (480, 270), 62)
+        if forcar or mini != self.mini_ant:
+            self.envio_em = time.time()
+            if enviar_mural(d, mini, img.width, img.height):
+                self.mini_ant = mini
+        if forcar or time.time() - self.storage_em >= SHOT_EVERY:
+            self.storage_em = time.time()
+            try:
+                vivo = dev_vivo(d)
+                analisar(vivo, img)
+                mudou = enviar_imagem(d, self.arq)
+                rest("PATCH", f"devices?id=eq.{d['id']}",
+                     json={**({"shot_at": now()} if mudou else {}), "last_seen": now(), "status": "online"})
+            except Exception as e:
+                log(f"[{d['name']}] mural ao vivo: não consegui guardar a imagem ({e})")
+
+
+def mural_ativo(dev_id):
+    """True se o mural ao vivo deste painel está guardando as imagens (tela apagada não conta: aí o laço
+    principal volta a capturar e acorda o monitor)."""
+    m = _murais.get(dev_id)
+    return bool(m and m.is_alive() and time.time() - m.storage_em < 2 * SHOT_EVERY + 10)
+
+
+def atualizar_mural(devs, aberta):
+    """Liga uma conexão de mural ao vivo para cada computador com VNC no ar enquanto a central está aberta."""
+    querem = set()
+    if MURAL_VIVO and aberta:
+        querem = {d["id"] for d in devs if d["kind"] == "vnc" and d.get("enabled") and d.get("status") == "online"
+                  and tem_senha(d)}
+    for dev_id, m in list(_murais.items()):
+        if dev_id not in querem or not m.is_alive():
+            if not m.is_alive() and m.falhou:
+                _mural_falhou[dev_id] = time.time()
+                log(f"[{m.d['name']}] mural ao vivo indisponível ({m.falhou}); tento de novo em 2 min.")
+            m.parar = True
+            _murais.pop(dev_id, None)
+    for d in devs:
+        if d["id"] in querem and d["id"] not in _murais and time.time() - _mural_falhou.get(d["id"], 0) > 120:
+            m = MuralVivo(d)
+            _murais[d["id"]] = m
+            m.start()
 
 
 @com_trava
@@ -1656,6 +1865,7 @@ def main():
             if vivos:
                 _olhando["t"] = time.time()  # central aberta: comandos e laço mais rápidos (sem parar as capturas)
             parar_transmissoes(_rapidos)
+            atualizar_mural(devs, bool(_assistidos_cache["linhas"]))  # alguém com a central aberta
             for d, rap in vivos[:3]:
                 if rap and TRANSMISSAO and transmissao(d):
                     continue  # a transmissão contínua cuida da tela
@@ -1719,7 +1929,7 @@ def main():
                           if (d["kind"] == "vnc" and status_ant.get(d["id"]) and tem_senha(d))
                           or (d["kind"] in ("tv", "pc") and d.get("monitor_url"))]
             candidatos = [d for d in candidatos if t - last_shot.get(d["id"], 0) >= intervalo(d)
-                          and t >= _espera_ate.get(d["id"], 0)]
+                          and t >= _espera_ate.get(d["id"], 0) and not mural_ativo(d["id"])]
             if candidatos and time.time() - _ultimo_controle < 30:
                 # alguém está mexendo num PC agora: só as capturas rápidas de VNC (sem prévias de página, que demoram)
                 candidatos = [d for d in candidatos if d["kind"] == "vnc" and t - last_shot.get(d["id"], 0) >= 2 * SHOT_EVERY]
