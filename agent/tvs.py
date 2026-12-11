@@ -137,6 +137,56 @@ def estado(host, marca):
     return ("on" if _ping(host) else "off"), None
 
 
+# ---------------- TV que mudou de IP ----------------
+# O roteador pode dar outro IP para a TV no Wi-Fi. Aí ela "some" no IP antigo e a central acusa
+# "TV desligada" com a TV ligada. O MAC da placa de rede não muda: o agente procura a TV por ele.
+_busca_em = {}  # MAC -> hora da última procura (no máximo uma a cada 10 min por TV)
+
+
+def _mac_igual(a, b):
+    norm = lambda m: (m or "").lower().replace("-", ":").strip()
+    return bool(a and b) and norm(a) == norm(b)
+
+
+def procurar_por_mac(mac, host_antigo, marca, forcar=False):
+    """Procura na rede a TV com este MAC. Devolve o IP onde ela está agora, ou None."""
+    if not mac:
+        return None
+    chave = mac.lower()
+    if not forcar and time.time() - _busca_em.get(chave, 0) < 600:
+        return None
+    _busca_em[chave] = time.time()
+    faixas = {ip.rsplit(".", 1)[0] for ip in redes_locais()}
+    if host_antigo and host_antigo.count(".") == 3:
+        faixas.add(host_antigo.rsplit(".", 1)[0])
+    portas = (3000, 3001) if marca == "lg" else (8001,) if marca == "samsung" else (8001, 3000)
+    ips = [f"{f}.{i}" for f in sorted(faixas) for i in range(1, 255) if f"{f}.{i}" != host_antigo]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(64) as ex:
+        respondem = [ip for ip, ok in zip(ips, ex.map(lambda ip: any(_porta(ip, p, 0.6) for p in portas), ips)) if ok]
+    for ip in respondem:
+        if marca != "lg":
+            info = _info_samsung(ip, 1)
+            if info and _mac_igual(info.get("wifiMac"), mac):
+                return ip
+        if mesma_rede(ip) and _mac_igual(mac_do_ip(ip), mac):
+            return ip
+    return None
+
+
+def copiar_autorizacao(marca, antigo, novo):
+    """A autorização da TV fica guardada pelo IP: copia para o IP novo, para não pedir de novo na TV."""
+    import shutil
+    for m in ([marca] if marca else ["samsung", "lg"]):
+        for ext in (".txt", ".json"):
+            a, b = _arquivo_token(m, antigo) + ext, _arquivo_token(m, novo) + ext
+            if os.path.exists(a) and not os.path.exists(b):
+                try:
+                    shutil.copyfile(a, b)
+                except OSError:
+                    pass
+
+
 def diagnostico(host, marca, mac_salvo=None):
     """Texto com tudo o que o agente consegue ver da TV, para descobrir por que ela não liga ou acusa erro."""
     partes = [f"IP {host}"]

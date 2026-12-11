@@ -73,7 +73,7 @@ def _intervalo(nome, novo, antigo):
 
 CHECK_EVERY = int(_intervalo("CHECK_INTERVAL", 20, 30))        # testar a conexão de cada painel
 SHOT_EVERY = int(_intervalo("SHOT_INTERVAL", 30, 90))          # capturar a tela dos VNC
-VERSAO_AGENTE = "8.6"  # sobe junto com o versao.json a cada versão
+VERSAO_AGENTE = "8.7"  # sobe junto com o versao.json a cada versão
 PREVIEW_EVERY = int(os.environ.get("PREVIEW_INTERVAL", 180))   # prévia das TVs
 COMMAND_EVERY = float(_intervalo("COMMAND_INTERVAL", 2, 4))   # procurar comandos da central
 DEVICES_EVERY = int(os.environ.get("DEVICES_INTERVAL", 60))    # reler a lista de painéis
@@ -231,6 +231,13 @@ def verificar(d):
                 st, mac_novo = tvs.estado(host, marca)
             except Exception:
                 st, mac_novo = "off", None
+            if st == "off" and mac:
+                novo = tvs.procurar_por_mac(mac, host, marca)  # mudou de IP? (no máximo a cada 10 min)
+                if novo:
+                    st, mac_novo = tvs.estado(novo, marca)
+                    if st != "off":
+                        trocar_ip_tv(d, campo, host, novo, marca)
+                        host = novo
             if st != "off" and not mac_novo and not mac:
                 mac_novo = (tvs.mac_lg(host) if marca == "lg" else None) or \
                     (tvs.mac_do_ip(host) if tvs.mesma_rede(host) else None)  # ARP só vale na mesma rede
@@ -240,6 +247,18 @@ def verificar(d):
     except Exception:
         pass  # problema na parte da TV não pode parar o teste do computador
     return ok, res
+
+
+def trocar_ip_tv(d, campo, antigo, novo, marca):
+    """Grava o IP novo da TV (na central e no registro que o laço usa) e avisa no histórico."""
+    chave = "address" if d["kind"] == "tv" else f"tv{campo}_address"
+    tvs.copiar_autorizacao(marca, antigo, novo)
+    rest("PATCH", f"devices?id=eq.{d['id']}", json={chave: novo})
+    for x in {id(d): d, id(dev_vivo(d)): dev_vivo(d)}.values():
+        x[chave] = novo
+    evento(d, "action", f"A {nome_tv(d, campo)} mudou de IP na rede ({antigo} → {novo}). "
+                        "A central já passou a usar o IP novo.")
+    log(f"[{d['name']}] {nome_tv(d, campo)} mudou de IP: {antigo} -> {novo}")
 
 
 _pendente = {}  # mudança para pior ainda não confirmada: chave -> (valor, quantas vezes seguidas)
