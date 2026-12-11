@@ -842,7 +842,7 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.0 (03/12)";
+const VERSAO = "8.1 (04/12)";
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -1168,7 +1168,7 @@ function renderWall(){
     if (!el) { el = screenEl(d.id); if (!booted) { el.classList.add("boot"); el.style.setProperty("--i", i); } }
     have.delete(d.id); wall.appendChild(el);
     const [st, label] = stateOf(d), c = urlCache[d.id];
-    const mini = c && c.thumb;
+    const mini = thumbDe(d.id);
     el.className = `scr ${st}${d.id === selId ? " sel" : ""}${el.classList.contains("boot") ? " boot" : ""}${el.classList.contains("lastrow") ? " lastrow" : ""}`;
     el.setAttribute("aria-label", `${d.name}, ${label}`);
     el.querySelector(".lamp").className = `lamp ${st}`;
@@ -1249,7 +1249,7 @@ try { lFiltro = localStorage.getItem("uptime_filtro") || "todos"; } catch (e) {}
 const TV_CURTO = { on: "Ligada", standby: "Em espera", off: "Desligada" };
 const temTv = d => d.kind === "tv" || !!d.tv_address;
 function linhaLista(d){
-  const [st, label] = stateOf(d), c = urlCache[d.id], th = c && c.thumb, na = noAr7.porId[d.id], prob = problema(d);
+  const [st, label] = stateOf(d), th = thumbDe(d.id), na = noAr7.porId[d.id], prob = problema(d);
   const fx = prob ? correcao(d) : null, at = prob && desde[d.id] && desde[d.id].at;
   const tvs = d.kind === "tv" ? d.tv_status : d.tv_address ? d.tv_status : null;
   const acao = fx ? `<button class="btn sm fix" type="button" data-lfix="${fx.act}" data-id="${d.id}">${fx.txt}</button>`
@@ -1388,7 +1388,8 @@ function renderHud(){
   const seen = devices.filter(d => d.enabled && d.last_seen).map(d => +new Date(d.last_seen));
   const ativo = seen.length && Date.now() - Math.max(...seen) < 180000;
   $("#agentLamp").className = `lamp ${seen.length ? (ativo ? "online" : "offline") : "stale"}`;
-  $("#agentTxt").textContent = !seen.length ? "Aguardando o agente" : ativo ? "Agente conectado" : "Agente sem sinal";
+  $("#agentTxt").textContent = !seen.length ? "Aguardando o agente" : !ativo ? "Agente sem sinal"
+    : Date.now() - muralAt < 60000 ? "Agente conectado, mural ao vivo" : "Agente conectado";
   $("#agent").title = (agenteInfo && agenteInfo.agent_version ? `Agente versão ${agenteInfo.agent_version}. ` : "") +
     (ativo ? "O PC da empresa está respondendo" : "Confira se o agente está rodando no PC da empresa");
   const comTv = devices.filter(d => d.enabled && (d.kind === "tv" || d.tv_address || d.tv2_address));
@@ -1512,7 +1513,7 @@ function renderAlertas(){
     const at = desde[d.id] && desde[d.id].at;
     const ok = ciente[d.id] === label, fx = correcao(d);
     return `<div class="alerta${ok ? " ciente" : ""}${d.id === selId ? " sel" : ""}" role="button" tabindex="0" data-al="${d.id}" aria-label="${esc(d.name)}: ${esc(label)}">
-      <div class="al-thumb" style="${c && c.thumb ? esc(`background-image:url("${c.thumb}")`) : ""}"></div>
+      <div class="al-thumb" data-mini="${d.id}" style="${thumbDe(d.id) ? esc(`background-image:url("${thumbDe(d.id)}")`) : ""}"></div>
       <div class="al-txt"><b>${esc(d.name)}</b><span class="al-prob">${esc(label)}</span><span class="al-desde">${desdeTxt(at)}</span>
       <div class="al-acts">${fx ? `<span class="fix" role="button" tabindex="0" data-al-fix="${fx.act}" data-id="${d.id}">${fx.txt}</span>` : ""}${ok ? "" : `<span role="button" tabindex="0" data-ciente="${d.id}">Ciente</span>`}</div></div>
     </div>`;
@@ -1578,7 +1579,7 @@ function renderProb(forcar){
   $("#probTitulo").textContent = lista.length ? `${lista.length} ${lista.length === 1 ? "painel" : "painéis"} com problema` : "Nenhum painel com problema";
   $("#probSub").textContent = lista.length ? "O botão vermelho faz a correção mais comum para cada problema. A janela se atualiza quando um painel muda." : "";
   const html = lista.length ? lista.map(d => {
-    const [st, label] = stateOf(d), c = urlCache[d.id], img = c && (c.full || c.thumb), fx = correcao(d);
+    const [st, label] = stateOf(d), c = urlCache[d.id], img = miniFresca(d.id) || (c && (c.full || c.thumb)), fx = correcao(d);
     const at = desde[d.id] && desde[d.id].at, h = (probHist[d.id] || {}).rows || [];
     const fix = fx ? (fx.act === "control"
       ? `<button class="btn fix" type="button" data-pfix="control" data-id="${d.id}">${fx.txt}</button>`
@@ -2050,10 +2051,11 @@ async function pingLive(force){
 }, { passive: true }));
 $("#pLive").addEventListener("click", () => { lastInteract = Date.now(); pingLive(true); });
 setInterval(() => pingLive(true), 10000);
-// Smart TV ou PC sem VNC aberto no painel lateral: o agente refaz a prévia a cada 25 s (em vez de 3 min)
+// Central aberta com um painel que não é um VNC no ar: avisa o agente do mesmo jeito. Ele liga o mural ao vivo
+// e, se for Smart TV ou PC com página, refaz a prévia a cada 25 s (em vez de 3 min).
 setInterval(async () => {
   const d = devices.find(x => x.id === selId);
-  if (!d || document.hidden || $("#app").hidden || livePaused() || !["tv", "pc"].includes(d.kind) || !d.monitor_url || !d.enabled) return;
+  if (!d || document.hidden || $("#app").hidden || livePaused() || liveTarget()) return;  // VNC no ar: o pingLive já avisa
   try { await sb.from("live_watch").upsert({ device_id: d.id, until: new Date(Date.now() + 25000).toISOString() }); } catch (e) {}
 }, 10000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pingLive(true); });
@@ -2180,6 +2182,38 @@ $("#passForm").addEventListener("submit", async e => {
   $("#dlgPass").close(); toast("Senha alterada.");
 });
 
+/* ---------- mural ao vivo ---------- */
+// O agente manda uma miniatura pelo canal "mural" do Realtime assim que a tela de um painel muda.
+// Ela vale por 2 min; depois disso (ou sem o Realtime), o mural volta para a imagem do Storage.
+const miniVivo = {}; let muralChan = null, muralAt = 0, miniPend = new Set(), miniRaf = 0;
+const miniFresca = id => { const m = miniVivo[id]; return m && Date.now() - m.at < 120000 ? m.src : null; };
+const thumbDe = id => miniFresca(id) || (urlCache[id] && urlCache[id].thumb) || null;
+function aplicarMinis(){
+  miniRaf = 0;
+  miniPend.forEach(id => {
+    const src = thumbDe(id);
+    const g = $(`#wall .scr[data-id="${id}"] .glass`);
+    if (g) { const im = g.querySelector("img"); if (im.getAttribute("src") !== src) im.src = src; g.classList.add("has"); }
+    const li = $(`#rows tr[data-id="${id}"] .lt-img img`); if (li) li.src = src;
+    const al = $(`#alRow [data-mini="${id}"]`); if (al) al.style.backgroundImage = `url("${src}")`;
+  });
+  miniPend.clear();
+  if ($("#dlgProb").open) renderProb();
+}
+async function ligarMural(){
+  if (muralChan) return;
+  try { if (sb.realtime.setAuth) await sb.realtime.setAuth(); } catch (e) {}
+  muralChan = sb.channel("mural", { config: { private: true } })
+    .on("broadcast", { event: "mini" }, ({ payload }) => {
+      if (!payload || !payload.id || !payload.img) return;
+      const antes = muralAt;
+      miniVivo[payload.id] = { src: "data:image/jpeg;base64," + payload.img, at: Date.now() };
+      muralAt = Date.now(); if (Date.now() - antes > 60000) renderHud();
+      miniPend.add(payload.id); if (!miniRaf) miniRaf = requestAnimationFrame(aplicarMinis);
+    })
+    .subscribe();
+}
+
 /* ---------- avisos de versão ---------- */
 // A central confere a cada 3 min se o index.html publicado mudou de versão. Se mudou, avisa e, com a
 // central parada há 2 min (sem janela aberta), recarrega sozinha. Também mostra a versão do agente e o
@@ -2285,7 +2319,7 @@ async function start(user){
   let v = "wall"; try { v = localStorage.getItem("uptime_view") || "wall"; } catch (e) {}
   view = v; $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
   await load(true); setView(view);
-  conferirAgente(); setInterval(conferirAgente, 60000);
+  conferirAgente(); setInterval(conferirAgente, 60000); ligarMural();
   setInterval(conferirVersaoCentral, 180000);
   // deixa o chip quase terminar de se desenhar; se os painéis demoraram mais que isso, some na hora
   setTimeout(() => { splash.classList.add("saindo"); setTimeout(() => { splash.hidden = true; }, 460); },
