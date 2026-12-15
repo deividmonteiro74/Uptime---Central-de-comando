@@ -488,6 +488,8 @@ details.fgroup.flat{padding-top:14px}
 .ctrl-vnc{position:relative;height:min(74vh,calc(96vh - 150px));background:#000;border-radius:var(--r-control);overflow:hidden;box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px #222f4a;margin:7px}
 /* seta do mouse sempre visível no VNC: o UltraVNC nem sempre manda o desenho do cursor, e o noVNC esconderia */
 .ctrl-vnc canvas{cursor:default!important}
+.ctrl-falha{height:min(74vh,calc(96vh - 150px));margin:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;border-radius:var(--r-control);background:#03060b;box-shadow:0 0 0 1px #222f4a}
+.ctrl-falha p{max-width:52ch;margin:0;color:var(--ink);line-height:1.5}
 .ctrl-vnc:focus-within{box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px var(--amber)}
 .ctrl.vnc [data-antigo],.ctrl.vnc #ctrlView,.ctrl.vnc #ctrlMon,.ctrl.vnc #ctrlRt,.ctrl.vnc [data-ctrl-refresh]{display:none!important}
 .ctrl-bar{display:flex;gap:var(--s-2);flex-wrap:wrap;align-items:center}
@@ -840,7 +842,7 @@ details.fgroup.flat{padding-top:14px}
 </dialog>
 
 <dialog id="dlgCtrl" aria-label="Controle remoto">
-  <div class="ctrl">
+  <div class="ctrl vnc">
     <div class="ctrl-top">
       <h3 id="ctrlName">Controlar</h3>
       <div class="seg montabs" id="ctrlMon" hidden role="group" aria-label="Qual monitor controlar">
@@ -848,46 +850,15 @@ details.fgroup.flat{padding-top:14px}
       </div>
       <span class="rt" id="ctrlRt" title=""></span>
       <span class="ctrl-st" id="ctrlSt" role="status"></span>
-      <button class="btn quiet" type="button" data-ctrl-refresh>Atualizar tela</button>
       <button class="btn" type="button" data-close="dlgCtrl">Fechar</button>
     </div>
-    <div class="ctrl-vnc" id="ctrlVnc" hidden aria-label="Tela do computador pelo VNC. Use o mouse e o teclado normalmente."></div>
-    <div class="ctrl-bar" id="ctrlVncBar" hidden>
+    <div class="ctrl-vnc" id="ctrlVnc" aria-label="Tela do computador pelo VNC. Use o mouse e o teclado normalmente."></div>
+    <div class="ctrl-falha" id="ctrlFalha" hidden role="alert"><p id="ctrlFalhaTxt"></p><button class="btn primary" type="button" id="vncDeNovo">Tentar de novo</button></div>
+    <div class="ctrl-bar" id="ctrlVncBar">
       <span class="lbl" id="ctrlVncTxt">VNC direto: mouse, teclado e rolagem funcionam como no UltraVNC.</span>
       <button class="btn" type="button" id="vncCad">Ctrl+Alt+Del</button>
-      <button class="btn quiet" type="button" id="vncAntigo">Usar o modo antigo</button>
     </div>
-    <div class="ctrl-view" id="ctrlView"><canvas id="ctrlImg" role="img" aria-label="Tela do computador. Toque para clicar neste ponto." width="16" height="9"></canvas></div>
-    <div class="ctrl-bar" data-antigo>
-      <span class="lbl">Ao tocar na tela:</span>
-      <div class="seg" role="group" aria-label="Tipo de clique">
-        <button type="button" data-click="1" aria-pressed="true">Clique</button>
-        <button type="button" data-click="2" aria-pressed="false">Clique duplo</button>
-        <button type="button" data-click="r" aria-pressed="false">Botão direito</button>
-      </div>
-    </div>
-    <form class="ctrl-bar" id="ctrlTypeForm" autocomplete="off" data-antigo>
-      <input type="text" id="ctrlText" placeholder="Texto para digitar no computador" maxlength="500" aria-label="Texto para digitar">
-      <label class="chk" style="font-size:13px"><input type="checkbox" id="ctrlEnter"> e apertar Enter</label>
-      <button class="btn primary" type="submit">Digitar</button>
-    </form>
-    <div class="ctrl-bar" aria-label="Teclas" data-antigo>
-      <span class="lbl">Teclas:</span>
-      <button class="btn" type="button" data-key="enter">Enter</button>
-      <button class="btn" type="button" data-key="esc">Esc</button>
-      <button class="btn" type="button" data-key="tab">Tab</button>
-      <button class="btn" type="button" data-key="bsp">Apagar</button>
-      <button class="btn" type="button" data-key="f5">F5 (recarregar)</button>
-      <button class="btn" type="button" data-key="f11">F11 (tela cheia)</button>
-      <button class="btn" type="button" data-key="alt-tab">Alt+Tab</button>
-      <button class="btn" type="button" data-key="super">Windows</button>
-      <button class="btn" type="button" data-key="up" aria-label="Seta para cima">↑</button>
-      <button class="btn" type="button" data-key="down" aria-label="Seta para baixo">↓</button>
-      <button class="btn" type="button" data-key="left" aria-label="Seta para a esquerda">←</button>
-      <button class="btn" type="button" data-key="right" aria-label="Seta para a direita">→</button>
-      <button class="btn danger" type="button" data-key="alt-f4">Fechar janela (Alt+F4)</button>
-    </div>
-    <p class="ctrl-hint" data-antigo>Com o selo "Tempo real", a tela nova aparece assim que o computador muda, e o tempo de cada resposta aparece abaixo da tela. Sem ele, a central faz uma ação por vez e espera a imagem nova.</p>
+    <div class="ctrl-view" id="ctrlView" hidden><canvas id="ctrlImg" width="16" height="9"></canvas></div>
   </div>
 </dialog>
 
@@ -899,9 +870,9 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.6 (11/12)";
+const VERSAO = "8.7 (15/12)";
 // O que mudou nesta versão: aparece na janela de atualização de quem ainda está na versão anterior.
-const NOVIDADES = ["Horário automático: horário diferente toda semana num dia (ex.: toda sexta desliga uma hora mais cedo) ou numa data, ou TVs desligadas o dia todo.", "Esta janela agora aparece sempre: antes de atualizar, ou logo depois, quando a central se atualizou sozinha por estar parada.", "A central procura versão nova a cada minuto e também quando você volta para a aba dela.", "Aba TVs: todas as TVs cadastradas, com IP, marca, painel e situação."];
+const NOVIDADES = ["Controlar agora é só pelo VNC direto (túnel): mouse, teclado, rolagem e Ctrl+Alt+Del, como no UltraVNC. O modo antigo, com imagem e botões de teclas, saiu.", "Se o VNC não abrir, a janela diz o motivo e tem o botão Tentar de novo. Se a conexão cair no meio do uso, a central reconecta sozinha."];
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -1912,79 +1883,70 @@ function desligarTempoReal(){ if (rtChan) { sb.removeChannel(rtChan); rtChan = n
 setInterval(() => { if (ctrlId && $("#dlgCtrl").open) renderRt(); }, 3000);
 function updateCtrl(){
   if (!ctrlId || !$("#dlgCtrl").open) return;
-  const d = devices.find(x => x.id === ctrlId), c = urlCache[ctrlId];
-  if (!d) return;
-  $("#ctrlName").textContent = `Controlar ${d.name}`;
-  $("#ctrlMon").hidden = !duplo(ctrlId);
-  $$("#ctrlMon [data-mon]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mon === monOf(ctrlId))));
-  const src = c && (c.full || c.thumb);
-  if (Date.now() - rtAt > 10000) setCtrlSrc(src);  // sem tempo real: usa a imagem do Storage
-  renderRt();
-  if (!ctrlBusy && Date.now() - rtAt > 10000) ctrlStatus(d.shot_at ? `Tela de ${hhmm(new Date(d.shot_at))}` : "Sem imagem ainda. Clique em Atualizar tela.");
+  const d = devices.find(x => x.id === ctrlId);
+  if (d) $("#ctrlName").textContent = `Controlar ${d.name}`;
 }
 /* ---------- VNC direto (noVNC) ---------- */
 // Com o agente 8.8+, o PC da empresa abre um túnel da Cloudflare até a "ponte" dele, que entra no VNC
 // do painel com a senha do cofre. A central usa o noVNC (um VNC completo para navegador) por esse túnel.
 // O login da central vai junto (só administradores entram). Se algo falhar, volta para o modo antigo.
-let vnc = null, vncAtivo = false, RFBclasse = null;
+let vnc = null, vncAtivo = false, RFBclasse = null, vncTentativas = 0;
 const NOVNC = "https://cdn.jsdelivr.net/npm/@novnc/novnc@1.7.0/core/rfb.js";
 async function carregarNoVnc(){ if (!RFBclasse) RFBclasse = (await import(NOVNC)).default; return RFBclasse; }
-function modoVnc(liga, aviso){
-  vncAtivo = liga;
-  $(".ctrl").classList.toggle("vnc", liga);
-  $("#ctrlVnc").hidden = !liga; $("#ctrlVncBar").hidden = !liga;
-  if (!liga) {
-    if (vnc) { const v = vnc; vnc = null; try { v.disconnect(); } catch (e) {} }
-    $("#ctrlVnc").innerHTML = "";
-    if (aviso) ctrlStatus(aviso);
-    if (ctrlId) { drawCtrl(); fetchImages(); }
-  }
-  pingLive(true);
+function fecharVnc(){
+  if (vnc) { const v = vnc; vnc = null; try { v.disconnect(); } catch (e) {} }
+  $("#ctrlVnc").innerHTML = "";
+}
+// O controle é só pelo VNC direto. Se não abrir, a janela diz o motivo e oferece tentar de novo.
+function falhaVnc(txt){
+  fecharVnc();
+  $("#ctrlVnc").hidden = true; $("#ctrlFalha").hidden = false; $("#ctrlFalhaTxt").textContent = txt;
+  $("#vncCad").disabled = true; ctrlStatus("");
 }
 async function abrirVnc(d){
-  if (d.kind !== "vnc" || !d.has_vnc) return false;
+  fecharVnc();
+  $("#ctrlFalha").hidden = true; $("#ctrlVnc").hidden = false; $("#vncCad").disabled = true;
+  if (!d) return;
+  if (d.kind !== "vnc" || !d.has_vnc) return falhaVnc("Este painel não tem VNC cadastrado. Cadastre o VNC em Editar painel para controlar o computador.");
+  ctrlStatus("Conectando ao VNC…", true);
   let base = null, token = null;
   try {
     const { data } = await sb.from("agent_keys").select("vnc_url").eq("id", 1).limit(1);
     base = data && data[0] && data[0].vnc_url;
     const { data: ses } = await sb.auth.getSession(); token = ses && ses.session && ses.session.access_token;
   } catch (e) {}
-  if (!base || !token) return false;
+  if (ctrlId !== d.id) return;
+  if (!token) return falhaVnc("Sua sessão expirou. Saia e entre de novo na central.");
+  if (!base) return falhaVnc("O túnel do VNC ainda não está aberto no PC da empresa. Confira se o agente está ligado, atualizado (9.0 ou mais novo) e com internet.");
   let RFB;
-  try { RFB = await carregarNoVnc(); } catch (e) { return false; }
-  if (ctrlId !== d.id) return false;
-  modoVnc(true); ctrlStatus("Conectando direto ao VNC…", true);
+  try { RFB = await carregarNoVnc(); } catch (e) { return falhaVnc("Não foi possível carregar o visualizador VNC (cdn.jsdelivr.net). Confira a internet deste computador."); }
+  if (ctrlId !== d.id) return;
   const alvo = $("#ctrlVnc"); alvo.innerHTML = "";
   const url = base.replace(/^http/, "ws") + "/vnc?painel=" + encodeURIComponent(d.id);
   const v = vnc = new RFB(alvo, url, { wsProtocols: ["binary", "t." + token], shared: true });
   v.scaleViewport = true; v.qualityLevel = 7; v.compressionLevel = 2; v.focusOnClick = true;
   let conectou = false;
-  const desiste = setTimeout(() => { if (!conectou && vnc === v) modoVnc(false, "O VNC direto não respondeu em 12 s; usando o modo antigo."); }, 12000);
-  v.addEventListener("connect", () => { conectou = true; clearTimeout(desiste); ctrlStatus("Conectado direto ao VNC."); v.focus(); });
+  const desiste = setTimeout(() => { if (!conectou && vnc === v) falhaVnc("O VNC não respondeu em 15 s. O túnel pode ter mudado de endereço ou o computador do painel está desligado."); }, 15000);
+  v.addEventListener("connect", () => { conectou = true; vncTentativas = 0; clearTimeout(desiste); $("#vncCad").disabled = false; ctrlStatus("Conectado ao VNC."); v.focus(); });
   v.addEventListener("disconnect", e => {
     clearTimeout(desiste);
-    if (vnc !== v) return;
+    if (vnc !== v || !$("#dlgCtrl").open) return;
     const motivo = (e.detail && e.detail.reason) || "";
-    if (!$("#dlgCtrl").open) return;
-    modoVnc(false, conectou ? "A conexão VNC caiu; usando o modo antigo. Feche e abra o Controlar para tentar de novo."
-      : "O VNC direto não abriu" + (motivo ? ` (${motivo})` : "") + "; usando o modo antigo.");
+    // conexão que caiu no meio do uso: reconecta sozinha até 2 vezes
+    if (conectou && vncTentativas < 2) { vncTentativas++; vnc = null; ctrlStatus("A conexão caiu; reconectando…", true); return setTimeout(() => { if (ctrlId === d.id) abrirVnc(d); }, 1500); }
+    falhaVnc(conectou ? "A conexão com o VNC caiu." : "O VNC não abriu" + (motivo ? `: ${motivo}.` : ". Confira se o computador do painel está ligado e com o UltraVNC aberto."));
   });
-  return true;
 }
 $("#vncCad").onclick = () => { if (vnc) vnc.sendCtrlAltDel(); };
-$("#vncAntigo").onclick = () => modoVnc(false, "Modo antigo: uma imagem por vez e clique pela central.");
+$("#vncDeNovo").onclick = () => { vncTentativas = 0; abrirVnc(devices.find(x => x.id === ctrlId)); };
 
 function openCtrl(id){
   if (!isAdmin()) return;
-  ctrlId = id; selId = id; ctrlBusy = false; cliqueAt = 0;
-  if (telaId !== id) { ctrlSrcUrl = null; ctrlBuf.width = 0; }
-  const cv = $("#ctrlImg"); cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
-  modoVnc(false);
-  $("#dlgCtrl").showModal(); updateCtrl(); drawCtrl(); fetchImages(); pingLive(true);
-  const d = devices.find(x => x.id === id);
-  abrirVnc(d).then(ok => { if (!ok && ctrlId === id && !urlCache[id]) ctrlSend("screenshot"); });
+  ctrlId = id; selId = id; vncTentativas = 0; vncAtivo = true;
+  $("#dlgCtrl").showModal(); updateCtrl(); pingLive(true);
+  abrirVnc(devices.find(x => x.id === id));
 }
-$("#dlgCtrl").addEventListener("close", () => { ctrlId = null; modoVnc(false); pingLive(true); renderPanel(); });
+$("#dlgCtrl").addEventListener("close", () => { ctrlId = null; vncAtivo = false; fecharVnc(); pingLive(true); renderPanel(); });
 $$("[data-click]").forEach(b => b.onclick = () => { ctrlClick = b.dataset.click; $$("[data-click]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
 async function ctrlSend(action, payload, desc){
   if (!ctrlId) return;
@@ -2038,7 +2000,7 @@ $("#ctrlImg").addEventListener("click", e => {
   const payload = { x: +x.toFixed(4), y: +y.toFixed(4), double: ctrlClick === "2", button: ctrlClick === "r" ? "right" : "left" };
   ctrlSend("click", payload, ctrlClick === "2" ? "clique duplo" : ctrlClick === "r" ? "clique com o botão direito" : "clique");
 });
-$("#ctrlTypeForm").addEventListener("submit", e => {
+$("#ctrlTypeForm")?.addEventListener("submit", e => {
   e.preventDefault();
   const t = $("#ctrlText").value; if (!t && !$("#ctrlEnter").checked) return;
   ctrlSend("type", { text: t, enter: $("#ctrlEnter").checked }, "texto digitado").then(() => { $("#ctrlText").value = ""; });
@@ -2047,7 +2009,7 @@ $$("[data-key]").forEach(b => b.onclick = () => {
   if (b.dataset.key === "alt-f4" && !confirm("Fechar a janela que está aberta nesse computador?")) return;
   ctrlSend("key", { key: b.dataset.key }, `tecla ${b.textContent.replace(/ \(.*\)/, "")}`);
 });
-document.querySelector("[data-ctrl-refresh]").onclick = () => ctrlSend("screenshot", null, "atualização da tela");
+const _refresh = document.querySelector("[data-ctrl-refresh]"); if (_refresh) _refresh.onclick = () => ctrlSend("screenshot", null, "atualização da tela");
 
 /* ---------- senhas trancadas para o agente ---------- */
 // O navegador tranca a senha com a chave pública do agente (RSA-OAEP / SHA-256).
@@ -2448,7 +2410,16 @@ function mostrarAviso(txt, recarregar, erro){
   $("#avisoTxt").textContent = txt; $("#avisoBtn").hidden = !recarregar;
   $("#aviso").classList.toggle("erro", !!erro); $("#aviso").hidden = false;
 }
-$("#avisoBtn").onclick = () => location.reload();
+// Endereço de uma publicação específica da Vercel (nome-xxxxxxxxx-equipe.vercel.app): fica congelado naquela
+// versão para sempre e nunca recebe atualização. O endereço principal é nome.vercel.app.
+const fixoVercel = location.hostname.match(/^(.+)-[a-z0-9]{9}-[a-z0-9-]+\.vercel\.app$/);
+const enderecoPrincipal = fixoVercel ? `https://${fixoVercel[1]}.vercel.app` : null;
+$("#avisoBtn").onclick = () => enderecoPrincipal ? (location.href = enderecoPrincipal) : location.reload();
+function avisarEnderecoFixo(){
+  if (!enderecoPrincipal) return;
+  mostrarAviso(`Este endereço é de uma versão fixa da central e não recebe atualizações. Use o endereço principal: ${enderecoPrincipal.replace("https://", "")}`, true, true);
+  $("#avisoBtn").textContent = "Abrir o endereço principal";
+}
 $("#avisoFechar").onclick = () => { $("#aviso").hidden = true; avisoFechado = $("#avisoTxt").textContent; };
 let avisoFechado = "", versaoNova = null;
 let versaoAdiada = 0;
@@ -2585,7 +2556,7 @@ async function start(user){
   view = v; $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
   await load(true); setView(view);
   conferirAgente(); setInterval(conferirAgente, 60000); ligarMural();
-  setInterval(conferirVersaoCentral, 60000);
+  setInterval(conferirVersaoCentral, 60000); avisarEnderecoFixo();
   // deixa o chip quase terminar de se desenhar; se os painéis demoraram mais que isso, some na hora
   setTimeout(() => { splash.classList.add("saindo"); setTimeout(() => { splash.hidden = true; mostrarNovidades(); }, 460); },
     reduceMotion ? 0 : Math.max(0, 1500 - (Date.now() - t0)));
