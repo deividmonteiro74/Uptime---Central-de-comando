@@ -73,7 +73,7 @@ def _intervalo(nome, novo, antigo):
 
 CHECK_EVERY = int(_intervalo("CHECK_INTERVAL", 20, 30))        # testar a conexão de cada painel
 SHOT_EVERY = int(_intervalo("SHOT_INTERVAL", 30, 90))          # capturar a tela dos VNC
-VERSAO_AGENTE = "9.4"  # sobe junto com o versao.json a cada versão
+VERSAO_AGENTE = "9.5"  # sobe junto com o versao.json a cada versão
 PREVIEW_EVERY = int(os.environ.get("PREVIEW_INTERVAL", 180))   # prévia das TVs
 COMMAND_EVERY = float(_intervalo("COMMAND_INTERVAL", 2, 4))   # procurar comandos da central
 DEVICES_EVERY = int(os.environ.get("DEVICES_INTERVAL", 60))    # reler a lista de painéis
@@ -1397,7 +1397,7 @@ def publicar_estado_agente(msg=None, inicio=False):
 
 
 def publicar_tunel(url):
-    """Grava o endereço atual do túnel do VNC (muda a cada vez que o túnel abre). None = túnel fechado."""
+    """Grava os caminhos até a ponte do VNC (JSON: túnel, IPs na rede da empresa, portas)."""
     try:
         rest("PATCH", "agent_keys?id=eq.1", json={"vnc_url": url, "vnc_url_at": now()})
     except Exception as e:

@@ -9,12 +9,15 @@ Segurança:
 - O endereço do túnel muda a cada vez que ele abre; o agente grava o atual no Supabase
   (agent_keys.vnc_url) e a central lê de lá.
 """
-import asyncio, json, os, re, struct, subprocess, sys, threading, time
+import asyncio, ipaddress, json, os, re, socket, ssl, struct, subprocess, sys, threading, time
 from urllib.parse import parse_qs, urlparse
 
 import requests
 
-PORTA = int(os.environ.get("PONTE_PORTA", 47900))
+PORTA = int(os.environ.get("PONTE_PORTA", 47900))          # só neste PC (127.0.0.1): túnel e navegador deste PC
+PORTA_LAN = int(os.environ.get("PONTE_PORTA_REDE", 47901))  # rede da empresa, com HTTPS (certificado próprio)
+CERT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vnc_rede_certificado.pem")
+CHAVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vnc_rede_chave.pem")
 HERE = os.path.dirname(os.path.abspath(__file__))
 CLOUDFLARED = os.path.join(HERE, "cloudflared.exe" if os.name == "nt" else "cloudflared")
 PID_TUNEL = os.path.join(HERE, "temp", "cloudflared.pid")
@@ -22,7 +25,7 @@ SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 _cfg = {}            # url, headers, paineis(), senha(d), log(msg), evento(d, tipo, msg), publicar(url)
 _logins = {}         # token -> (hora, (uid, email) ou None)
-_estado = {"url": None, "tunel": None, "sessoes": 0, "aberta_em": 0}
+_estado = {"url": None, "tunel": None, "sessoes": 0, "aberta_em": 0, "lan": [], "respondeu": False}
 
 
 # ---------------- VNC: senha (DES do jeito do VNC) ----------------
@@ -246,11 +249,13 @@ def _saude():
     return json.dumps({"ok": True, "sessoes": _estado["sessoes"]})
 
 
-async def _servidor():
+async def _servidor(host="127.0.0.1", porta=PORTA, contexto=None):
     try:
         from websockets.asyncio.server import serve
 
         def pedido_http(conexao, pedido):  # websockets 13+
+            if pedido.path.startswith("/robots.txt"):
+                return conexao.respond(200, "User-agent: *\nAllow: /saude\n")
             if pedido.path.startswith("/saude"):
                 r = conexao.respond(200, _saude())
                 r.headers["Access-Control-Allow-Origin"] = "*"
@@ -262,8 +267,8 @@ async def _servidor():
         async def pedido_http(caminho, cabecalhos):
             if caminho.startswith("/saude"):
                 return 200, [("Access-Control-Allow-Origin", "*"), ("Cache-Control", "no-store")], _saude().encode()
-    async with serve(_atender, "127.0.0.1", PORTA, subprotocols=["binary"], max_size=None, process_request=pedido_http,
-                     ping_interval=20, ping_timeout=40, compression=None):
+    async with serve(_atender, host, porta, subprotocols=["binary"], max_size=None, process_request=pedido_http,
+                     ping_interval=20, ping_timeout=40, compression=None, ssl=contexto):
         await asyncio.Future()
 
 
@@ -274,6 +279,84 @@ def _rodar_servidor():
         except Exception as e:
             _cfg["log"](f"Ponte do VNC parou ({e}); reabrindo em 15 s.")
             time.sleep(15)
+
+
+# ---------------- VNC pela rede da empresa (sem internet) ----------------
+def _ips_lan():
+    """IPs deste PC na rede da empresa (só endereços privados)."""
+    ips = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(info[4][0])
+    except OSError:
+        pass
+    try:
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        u.connect(("8.8.8.8", 80))  # não envia nada: só descobre qual placa de rede sai para fora
+        ips.add(u.getsockname()[0])
+        u.close()
+    except OSError:
+        pass
+    bons = [i for i in ips if ipaddress.ip_address(i).is_private and not i.startswith(("127.", "169.254."))]
+    return sorted(bons, key=lambda i: (not i.startswith("192.168."), i))
+
+
+def _certificado(ips):
+    """Certificado próprio para o HTTPS da ponte na rede. O navegador pede para confirmar uma vez."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+    import datetime
+    try:
+        atual = x509.load_pem_x509_certificate(open(CERT, "rb").read())
+        nomes = {str(x) for x in atual.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+                 .get_values_for_type(x509.IPAddress)}
+        if set(ips) <= nomes and os.path.exists(CHAVE):
+            return
+    except Exception:
+        pass
+    chave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    nome = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Uptime - VNC na rede da empresa")])
+    agora = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(nome).issuer_name(nome).public_key(chave.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(agora - datetime.timedelta(days=1))
+            .not_valid_after(agora + datetime.timedelta(days=3650))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost")] +
+                                                       [x509.IPAddress(ipaddress.ip_address(i)) for i in ips]), False)
+            .sign(chave, hashes.SHA256()))
+    open(CHAVE, "wb").write(chave.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                                                serialization.NoEncryption()))
+    open(CERT, "wb").write(cert.public_bytes(serialization.Encoding.PEM))
+
+
+def _rodar_servidor_lan():
+    ips = _ips_lan()
+    if not ips:
+        _cfg["log"]("VNC pela rede da empresa: não achei o IP deste PC na rede.")
+        return
+    try:
+        _certificado(ips)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(CERT, CHAVE)
+    except Exception as e:
+        _cfg["log"](f"VNC pela rede da empresa desligado: não consegui criar o certificado ({e}).")
+        return
+    _estado["lan"] = ips
+    _publicar()
+    _cfg["log"](f"VNC pela rede da empresa ligado: https://{ips[0]}:{PORTA_LAN} (sem passar pela internet).")
+    while True:
+        try:
+            asyncio.run(_servidor("0.0.0.0", PORTA_LAN, ctx))
+        except Exception as e:
+            _cfg["log"](f"VNC pela rede da empresa parou ({e}); reabrindo em 30 s.")
+            time.sleep(30)
+
+
+def _publicar():
+    """Grava na central os caminhos até esta ponte: túnel (internet), rede da empresa e este PC."""
+    _cfg["publicar"](json.dumps({"tunel": _estado["url"], "lan": _estado["lan"], "porta_lan": PORTA_LAN,
+                                 "porta_local": PORTA}))
 
 
 # ---------------- túnel da Cloudflare ----------------
@@ -345,7 +428,7 @@ def _rodar_tunel():
                 if "Registered tunnel connection" in linha and pendente and pendente != _estado["url"]:
                     _estado["url"] = pendente
                     _estado["aberta_em"] = time.time()
-                    _cfg["publicar"](_estado["url"])
+                    _publicar()
                     _cfg["log"](f"VNC na central ligado (túnel {_estado['url']}, conexão confirmada pela Cloudflare).")
                     threading.Thread(target=_testar_de_fora, args=(_estado["url"],), daemon=True).start()
                 elif " ERR " in linha and erros < 5:
@@ -361,7 +444,7 @@ def _rodar_tunel():
             time.sleep(585)
         _estado["url"] = None
         try:
-            _cfg["publicar"](None)
+            _publicar()
         except Exception:
             pass
         time.sleep(15)
@@ -376,13 +459,14 @@ def _testar_de_fora(url):
         try:
             r = requests.get(url + "/saude", timeout=20)
             if r.status_code == 200:
+                _estado["respondeu"] = True
                 _cfg["log"]("Túnel do VNC testado pela internet: respondendo. O Controlar da central já pode ser usado.")
                 return
             erro = f"HTTP {r.status_code}"
         except Exception as e:
             erro = type(e).__name__
-    _cfg["log"](f"Túnel do VNC testado pela internet: sem resposta ({erro}). A rede da empresa pode estar bloqueando "
-                f"o *.trycloudflare.com; o agente vai abrir outro túnel em alguns minutos.")
+    _cfg["log"](f"Túnel do VNC testado pela internet: sem resposta ({erro}). A rede da empresa deve estar bloqueando "
+                f"o *.trycloudflare.com. Dentro da empresa, o Controlar usa o VNC pela rede da empresa.")
 
 
 def _vigiar_tunel():
@@ -399,8 +483,10 @@ def _vigiar_tunel():
             ok = requests.get(url + "/saude", timeout=20).status_code == 200
         except Exception:
             ok = False
+        if ok:
+            _estado["respondeu"] = True
         falhas = 0 if ok else falhas + 1
-        if falhas >= 3:
+        if falhas >= 3 and _estado["respondeu"]:
             _cfg["log"](f"O túnel do VNC ({url}) parou de responder; abrindo um novo.")
             falhas = 0
             parar_tunel()
@@ -417,6 +503,8 @@ def iniciar(url, headers, paineis, senha, log, evento, publicar, liberar=None, d
     threading.Thread(target=_rodar_servidor, daemon=True, name="ponte-vnc").start()
     threading.Thread(target=_rodar_tunel, daemon=True, name="tunel-vnc").start()
     threading.Thread(target=_vigiar_tunel, daemon=True, name="vigia-tunel").start()
+    if os.environ.get("VNC_REDE", "1") != "0":
+        threading.Thread(target=_rodar_servidor_lan, daemon=True, name="ponte-vnc-rede").start()
     import atexit
     atexit.register(parar_tunel)
     return True
