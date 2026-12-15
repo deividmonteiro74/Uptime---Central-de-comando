@@ -9,7 +9,7 @@ Segurança:
 - O endereço do túnel muda a cada vez que ele abre; o agente grava o atual no Supabase
   (agent_keys.vnc_url) e a central lê de lá.
 """
-import asyncio, os, re, struct, subprocess, sys, threading, time
+import asyncio, json, os, re, struct, subprocess, sys, threading, time
 from urllib.parse import parse_qs, urlparse
 
 import requests
@@ -22,7 +22,7 @@ SEM_JANELA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 _cfg = {}            # url, headers, paineis(), senha(d), log(msg), evento(d, tipo, msg), publicar(url)
 _logins = {}         # token -> (hora, (uid, email) ou None)
-_estado = {"url": None, "tunel": None, "sessoes": 0}
+_estado = {"url": None, "tunel": None, "sessoes": 0, "aberta_em": 0}
 
 
 # ---------------- VNC: senha (DES do jeito do VNC) ----------------
@@ -60,10 +60,29 @@ def admin_do_token(token):
                              timeout=10).json()
             if p and p[0].get("role") == "admin":
                 res = (u["id"], u.get("email") or "")
-    except Exception:
-        res = None
+        else:
+            _cfg["log"](f"VNC no navegador: o Supabase não confirmou o login da central (HTTP {r.status_code}).")
+    except Exception as e:
+        _cfg["log"](f"VNC no navegador: não consegui conferir o login da central ({e}).")
+        return None  # erro de rede: não guarda a resposta, tenta de novo na próxima
     _logins[token] = (time.time(), res)
     return res
+
+
+def _motivo_vnc(e, d):
+    alvo = f"{d['address']}:{int(d.get('port') or 5900)}"
+    if isinstance(e, asyncio.TimeoutError):
+        return f"o PC da empresa não teve resposta do VNC em {alvo} (10 s)"
+    if isinstance(e, ConnectionRefusedError):
+        return f"{alvo} recusou a conexão: o UltraVNC não está aceitando conexões nessa porta"
+    if isinstance(e, OSError):
+        return f"o PC da empresa não alcançou {alvo} ({e.strerror or e})"
+    if "rejected" in str(e).lower():
+        return (f"o UltraVNC do painel ({alvo}) bloqueou o PC da empresa por excesso de conexões. "
+                "Ele libera sozinho em alguns minutos; reiniciar o UltraVNC no painel libera na hora")
+    if isinstance(e, asyncio.IncompleteReadError):
+        return f"o VNC em {alvo} fechou a conexão logo no início (ele pode estar recusando mais de uma conexão ao mesmo tempo)"
+    return str(e)
 
 
 # ---------------- WebSocket <-> VNC ----------------
@@ -124,6 +143,22 @@ async def _entrar_no_vnc(host, porta, senha):
     return reader, writer
 
 
+async def _recusar(ws, motivo):
+    """Recusa pelo próprio protocolo VNC (zero tipos de segurança + motivo), para o noVNC mostrar o motivo."""
+    try:
+        await ws.send(b"RFB 003.008\n")
+        await asyncio.wait_for(_LeitorWs(ws).ler(12), 10)
+        m = motivo.encode("latin-1", "replace")
+        await ws.send(b"\x00" + struct.pack(">I", len(m)) + m)
+        await asyncio.sleep(1)
+    except Exception:
+        pass
+    try:
+        await ws.close()
+    except Exception:
+        pass
+
+
 async def _atender(ws):
     pedido = getattr(ws, "request", None)
     caminho = pedido.path if pedido else ws.path
@@ -133,17 +168,33 @@ async def _atender(ws):
     token = next((p[2:] for p in protos if p.startswith("t.")), None)
     quem = await asyncio.to_thread(admin_do_token, token)
     if not quem:
-        await ws.close(4401, "Só administradores logados na central podem controlar os painéis.")
+        await _recusar(ws, "A ponte não confirmou seu login de administrador. Saia e entre de novo na central.")
         return
     d = next((x for x in _cfg["paineis"]() if x["id"] == painel), None)
     if not d or d.get("kind") != "vnc" or not d.get("address"):
-        await ws.close(4404, "Painel não encontrado ou sem VNC.")
+        await _recusar(ws, "O agente não achou este painel com VNC cadastrado (endereço vazio?).")
         return
+    # uma conexão por computador: o agente solta a conexão do mural ao vivo deste painel antes (o UltraVNC
+    # costuma recusar ou derrubar uma segunda conexão) e só a retoma quando o controle fecha
+    liberar, devolver = _cfg.get("liberar") or (lambda d: None), _cfg.get("devolver") or (lambda d: None)
+    await asyncio.to_thread(liberar, d)
     try:
-        reader, writer = await _entrar_no_vnc(d["address"], int(d.get("port") or 5900), _cfg["senha"](d))
+        try:
+            reader, writer = await _entrar_no_vnc(d["address"], int(d.get("port") or 5900), _cfg["senha"](d))
+        except (asyncio.IncompleteReadError, ConnectionResetError, RuntimeError) as e:
+            if "senha" in str(e):
+                raise
+            await asyncio.sleep(2)  # a conexão antiga pode estar terminando de fechar: tenta mais uma vez
+            reader, writer = await _entrar_no_vnc(d["address"], int(d.get("port") or 5900), _cfg["senha"](d))
     except Exception as e:
-        _cfg["log"](f"[{d['name']}] VNC no navegador: não consegui entrar no VNC ({e})")
-        await ws.close(4502, f"Não consegui entrar no VNC do painel: {e}"[:120])
+        devolver(d)
+        motivo = _motivo_vnc(e, d)
+        _cfg["log"](f"[{d['name']}] VNC no navegador: {motivo}")
+        try:
+            _cfg["evento"](d, "action", f"VNC na central não abriu: {motivo}")
+        except Exception:
+            pass
+        await _recusar(ws, motivo)
         return
     # para o navegador, a ponte é um VNC sem senha (a senha de verdade já foi usada acima)
     leitor = _LeitorWs(ws)
@@ -155,6 +206,7 @@ async def _atender(ws):
         await ws.send(b"\x00\x00\x00\x00")   # ok
     except Exception:
         writer.close()
+        devolver(d)
         return
     _estado["sessoes"] += 1
     _cfg["evento"](d, "action", f"Controle pelo VNC da central{' por ' + quem[1] if quem[1] else ''}")
@@ -186,15 +238,31 @@ async def _atender(ws):
         except Exception:
             pass
         _estado["sessoes"] -= 1
+        devolver(d)
         _cfg["log"](f"[{d['name']}] VNC no navegador fechado")
+
+
+def _saude():
+    return json.dumps({"ok": True, "sessoes": _estado["sessoes"]})
 
 
 async def _servidor():
     try:
         from websockets.asyncio.server import serve
+
+        def pedido_http(conexao, pedido):  # websockets 13+
+            if pedido.path.startswith("/saude"):
+                r = conexao.respond(200, _saude())
+                r.headers["Access-Control-Allow-Origin"] = "*"
+                r.headers["Cache-Control"] = "no-store"
+                return r
     except ImportError:  # websockets antigo
         from websockets import serve
-    async with serve(_atender, "127.0.0.1", PORTA, subprotocols=["binary"], max_size=None,
+
+        async def pedido_http(caminho, cabecalhos):
+            if caminho.startswith("/saude"):
+                return 200, [("Access-Control-Allow-Origin", "*"), ("Cache-Control", "no-store")], _saude().encode()
+    async with serve(_atender, "127.0.0.1", PORTA, subprotocols=["binary"], max_size=None, process_request=pedido_http,
                      ping_interval=20, ping_timeout=40, compression=None):
         await asyncio.Future()
 
@@ -266,6 +334,7 @@ def _rodar_tunel():
                 m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", linha)
                 if m and m.group(0) != _estado["url"]:
                     _estado["url"] = m.group(0)
+                    _estado["aberta_em"] = time.time()
                     _cfg["publicar"](_estado["url"])
                     _cfg["log"](f"VNC na central ligado (túnel {_estado['url']}).")
             p.wait()
@@ -281,15 +350,38 @@ def _rodar_tunel():
         time.sleep(15)
 
 
-def iniciar(url, headers, paineis, senha, log, evento, publicar):
+def _vigiar_tunel():
+    """O túnel rápido da Cloudflare às vezes fica de pé no PC mas para de responder lá fora.
+    A cada 3 min o agente testa o próprio endereço; com 3 falhas seguidas, fecha o túnel e abre outro."""
+    falhas = 0
+    while True:
+        time.sleep(180)
+        url, p = _estado.get("url"), _estado.get("tunel")
+        if not url or not p or p.poll() is not None or time.time() - _estado["aberta_em"] < 90:
+            falhas = 0
+            continue
+        try:
+            ok = requests.get(url + "/saude", timeout=20).status_code == 200
+        except Exception:
+            ok = False
+        falhas = 0 if ok else falhas + 1
+        if falhas >= 3:
+            _cfg["log"](f"O túnel do VNC ({url}) parou de responder; abrindo um novo.")
+            falhas = 0
+            parar_tunel()
+
+
+def iniciar(url, headers, paineis, senha, log, evento, publicar, liberar=None, devolver=None):
     """Liga a ponte (127.0.0.1:PONTE_PORTA) e o túnel. Cada um roda numa linha de execução própria."""
     import importlib.util
     if importlib.util.find_spec("websockets") is None:
         log("VNC na central desligado: falta a biblioteca websockets (o INICIAR_AGENTE.bat instala sozinho).")
         return False
-    _cfg.update(url=url, headers=headers, paineis=paineis, senha=senha, log=log, evento=evento, publicar=publicar)
+    _cfg.update(url=url, headers=headers, paineis=paineis, senha=senha, log=log, evento=evento, publicar=publicar,
+                liberar=liberar, devolver=devolver)
     threading.Thread(target=_rodar_servidor, daemon=True, name="ponte-vnc").start()
     threading.Thread(target=_rodar_tunel, daemon=True, name="tunel-vnc").start()
+    threading.Thread(target=_vigiar_tunel, daemon=True, name="vigia-tunel").start()
     import atexit
     atexit.register(parar_tunel)
     return True

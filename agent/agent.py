@@ -73,7 +73,7 @@ def _intervalo(nome, novo, antigo):
 
 CHECK_EVERY = int(_intervalo("CHECK_INTERVAL", 20, 30))        # testar a conexão de cada painel
 SHOT_EVERY = int(_intervalo("SHOT_INTERVAL", 30, 90))          # capturar a tela dos VNC
-VERSAO_AGENTE = "9.1"  # sobe junto com o versao.json a cada versão
+VERSAO_AGENTE = "9.3"  # sobe junto com o versao.json a cada versão
 PREVIEW_EVERY = int(os.environ.get("PREVIEW_INTERVAL", 180))   # prévia das TVs
 COMMAND_EVERY = float(_intervalo("COMMAND_INTERVAL", 2, 4))   # procurar comandos da central
 DEVICES_EVERY = int(os.environ.get("DEVICES_INTERVAL", 60))    # reler a lista de painéis
@@ -203,11 +203,36 @@ def esta_online(d):
         if d.get("port") and tcp_ok(d["address"], d["port"]):
             return True
         return ping_ok(d["address"]) or any(tcp_ok(d["address"], p) for p in PORTAS_PC)
-    portas = ([d["port"]] if d.get("port") else [5900]) if d["kind"] == "vnc" else tvs.portas_da_tv(d)
+    if d["kind"] == "vnc":
+        return vnc_online(d)
+    portas = tvs.portas_da_tv(d)
     if any(tcp_ok(d["address"], p) for p in portas):
         return True
     # Smart TV no Wi-Fi às vezes demora a atender: antes de dizer que caiu, tenta um ping
     return d["kind"] == "tv" and ping_ok(d["address"])
+
+
+_porta_vnc_em = {}  # id -> (hora do último teste na porta do VNC, resultado)
+
+
+def vnc_online(d):
+    """Painel com VNC está no ar? O UltraVNC conta cada conexão aberta e fechada sem login como tentativa
+    falha e, com várias, bloqueia o PC da empresa ("Your connection has been rejected"). Por isso:
+    1) se já existe uma conexão VNC viva com o painel (mural, capturas ou controle da central), está no ar;
+    2) senão, ping e portas do Windows (445, 135, 3389), que não incomodam o VNC;
+    3) só se nada disso responder, testa a porta do VNC, no máximo a cada 5 min."""
+    i = d["id"]
+    m = _murais.get(i)
+    if (m and m.is_alive() and not m.falhou) or i in _sessoes or i in _em_controle:
+        return True
+    if ping_ok(d["address"]) or any(tcp_ok(d["address"], p) for p in (445, 135, 3389)):
+        return True
+    ant = _porta_vnc_em.get(i)
+    if ant and time.time() - ant[0] < 300:
+        return ant[1]
+    ok = tcp_ok(d["address"], int(d.get("port") or 5900))
+    _porta_vnc_em[i] = (time.time(), ok)
+    return ok
 
 
 def tem_tv(d):
@@ -946,23 +971,64 @@ class MuralVivo(threading.Thread):
                 log(f"[{d['name']}] mural ao vivo: não consegui guardar a imagem ({e})")
 
 
-_vnc_pausa = {}  # id -> até quando não abrir conexões novas (o VNC recusou)
+_vnc_pausa = {}     # id -> até quando não abrir conexões novas (o VNC recusou)
+_vnc_recusas = {}   # id -> recusas seguidas (a pausa cresce: 2, 5, 10, 15 min)
+PAUSAS_VNC = (120, 300, 600, 900)
 
 
 def _vnc_recusado(d, motivo):
-    """O UltraVNC recusa quem conecta demais ("Your connection has been rejected"). Insistir piora: ele
-    bloqueia o IP por mais tempo. Então espera 2 min sem abrir conexão nova com este painel."""
-    if "rejected" in motivo.lower() or "refused" in motivo.lower():
-        _vnc_pausa[d["id"]] = time.time() + 120
-        log(f"[{d['name']}] o VNC recusou a conexão; espero 2 min antes de tentar de novo.")
+    """O UltraVNC recusa quem conecta demais ("Your connection has been rejected"). Insistir piora: cada
+    tentativa durante o bloqueio pode estender o bloqueio. Então o agente para de conectar por um tempo
+    que cresce a cada recusa seguida."""
+    t = motivo.lower()
+    if "rejected" in t or "refused" in t or "timeout while waiting" in t:
+        n = _vnc_recusas.get(d["id"], 0)
+        _vnc_recusas[d["id"]] = n + 1
+        espera = PAUSAS_VNC[min(n, len(PAUSAS_VNC) - 1)]
+        _vnc_pausa[d["id"]] = time.time() + espera
+        log(f"[{d['name']}] o VNC do painel recusou a conexão (bloqueio do UltraVNC por excesso de conexões); "
+            f"o agente fica {espera // 60} min sem conectar nele.")
 
 
 def _vnc_ok(dev_id):
     _vnc_pausa.pop(dev_id, None)
+    _vnc_recusas.pop(dev_id, None)
+
+
+_em_controle = {}  # id -> quantas janelas "Controlar" (VNC direto da central) estão abertas neste painel
 
 
 def vnc_em_pausa(dev_id):
-    return time.time() < _vnc_pausa.get(dev_id, 0)
+    """True se o agente não deve abrir conexão VNC com este painel agora: o VNC pediu um tempo, ou a central
+    está controlando o painel pelo VNC direto (uma conexão só por computador)."""
+    return time.time() < _vnc_pausa.get(dev_id, 0) or dev_id in _em_controle
+
+
+def liberar_para_central(d):
+    """Antes do VNC direto da central entrar: fecha a conexão do mural ao vivo e a de capturas deste painel."""
+    _em_controle[d["id"]] = _em_controle.get(d["id"], 0) + 1
+    m = _murais.pop(d["id"], None)
+    if m:
+        m.parar = True
+        m.join(4)
+    t = trava(d["id"])
+    if t.acquire(timeout=6):  # não segura o VNC direto se uma captura demorar: a sessão fecha mesmo assim
+        try:
+            fechar_sessao(d["id"])
+        except Exception:
+            pass
+        finally:
+            t.release()
+    else:
+        fechar_sessao(d["id"])
+
+
+def devolver_da_central(d):
+    n = _em_controle.get(d["id"], 0) - 1
+    if n > 0:
+        _em_controle[d["id"]] = n
+    else:
+        _em_controle.pop(d["id"], None)
 
 
 def mural_ativo(dev_id):
@@ -988,7 +1054,7 @@ def atualizar_mural(devs, aberta, rapidos=(), olhados=()):
         if dev_id not in querem or not m.is_alive():
             if not m.is_alive() and m.falhou:
                 _mural_falhou[dev_id] = time.time()
-                log(f"[{m.d['name']}] mural ao vivo indisponível ({m.falhou}); tento de novo em 2 min.")
+                log(f"[{m.d['name']}] mural ao vivo indisponível ({m.falhou}).")
             m.parar = True
             _murais.pop(dev_id, None)
     for d in devs:
@@ -1351,7 +1417,7 @@ def ligar_vnc_na_central():
     def evento_seguro(d, tipo, msg):
         threading.Thread(target=evento, args=(d, tipo, msg), daemon=True).start()
     ponte.iniciar(URL, H, lambda: _compart.get("devs_all") or [], lambda d: cofre.senha_vnc(d["name"], d["id"]),
-                  log, evento_seguro, publicar_tunel)
+                  log, evento_seguro, publicar_tunel, liberar_para_central, devolver_da_central)
 
 
 def _atualizar_agente():
@@ -1818,11 +1884,22 @@ def ja_rodando():
         return True
 
 
+def silenciar_twisted():
+    """O vncdotool usa o Twisted, que imprime "Unhandled error in Deferred" com traceback a cada conexão
+    recusada. O agente já anota a falha no log dele; essas linhas só sujam a janela."""
+    try:
+        from twisted.logger import globalLogBeginner
+        globalLogBeginner.beginLoggingTo([lambda evento: None], redirectStandardIO=False)
+    except Exception:
+        pass
+
+
 def main():
     if ja_rodando():
         print("O agente já está rodando neste PC (talvez minimizado na barra de tarefas). Esta janela pode ser fechada.")
         raise SystemExit(3)
     log(f"Agente Uptime {VERSAO_AGENTE} iniciado. Ctrl+C para parar.")
+    silenciar_twisted()
     limpar_temporarios()
     publicar_estado_agente(inicio=True)
     ligar_vnc_na_central()
@@ -2050,7 +2127,8 @@ def main():
                     if "password required" in str(e).lower() or "authentication" in str(e).lower():
                         dica = " Cadastre a senha do VNC pela central (Editar › Senha do VNC)."
                     elif "rejected" in str(e).lower():
-                        dica = " O VNC bloqueou o agente por excesso de tentativas; ele libera sozinho depois de alguns minutos."
+                        _vnc_recusado(d, str(e))
+                        dica = " O UltraVNC do painel bloqueou o PC da empresa por excesso de conexões; ele libera sozinho em alguns minutos."
                     log(f"[{d['name']}] {'captura' if d['kind'] == 'vnc' else 'prévia'} falhou: {e}.{dica} "
                         f"Próxima tentativa automática em {pausa // 60} min.")
 
