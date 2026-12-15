@@ -14,3 +14,4 @@ agent/tmp_rt_*.bmp
 agent/temp/
 agent/*.anterior
 agent/cloudflared*
+agent/vnc_rede_*.pem

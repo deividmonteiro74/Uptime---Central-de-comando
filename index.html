@@ -489,7 +489,9 @@ details.fgroup.flat{padding-top:14px}
 /* seta do mouse sempre visível no VNC: o UltraVNC nem sempre manda o desenho do cursor, e o noVNC esconderia */
 .ctrl-vnc canvas{cursor:default!important}
 .ctrl-falha{height:min(74vh,calc(96vh - 150px));margin:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px;border-radius:var(--r-control);background:#03060b;box-shadow:0 0 0 1px #222f4a}
-.ctrl-falha p{max-width:52ch;margin:0;color:var(--ink);line-height:1.5}
+#vncAutorizar{text-decoration:none;color:var(--ink)}
+.ctrl-falha-acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ctrl-falha p{max-width:62ch;white-space:pre-line;margin:0;color:var(--ink);line-height:1.5}
 .ctrl-vnc:focus-within{box-shadow:0 0 0 1px #000,0 0 0 6px #03060b,0 0 0 7px var(--amber)}
 .ctrl.vnc [data-antigo],.ctrl.vnc #ctrlView,.ctrl.vnc #ctrlMon,.ctrl.vnc #ctrlRt,.ctrl.vnc [data-ctrl-refresh]{display:none!important}
 .ctrl-bar{display:flex;gap:var(--s-2);flex-wrap:wrap;align-items:center}
@@ -853,7 +855,7 @@ details.fgroup.flat{padding-top:14px}
       <button class="btn" type="button" data-close="dlgCtrl">Fechar</button>
     </div>
     <div class="ctrl-vnc" id="ctrlVnc" aria-label="Tela do computador pelo VNC. Use o mouse e o teclado normalmente."></div>
-    <div class="ctrl-falha" id="ctrlFalha" hidden role="alert"><p id="ctrlFalhaTxt"></p><button class="btn primary" type="button" id="vncDeNovo">Tentar de novo</button></div>
+    <div class="ctrl-falha" id="ctrlFalha" hidden role="alert"><p id="ctrlFalhaTxt"></p><div class="ctrl-falha-acts"><a class="btn" id="vncAutorizar" target="_blank" rel="noopener" hidden>Autorizar o VNC neste navegador</a><button class="btn primary" type="button" id="vncDeNovo">Tentar de novo</button></div></div>
     <div class="ctrl-bar" id="ctrlVncBar">
       <span class="lbl" id="ctrlVncTxt">VNC direto: mouse, teclado e rolagem funcionam como no UltraVNC.</span>
       <button class="btn" type="button" id="vncCad">Ctrl+Alt+Del</button>
@@ -870,9 +872,9 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.8 (15/12)";
+const VERSAO = "8.9 (15/12)";
 // O que mudou nesta versão: aparece na janela de atualização de quem ainda está na versão anterior.
-const NOVIDADES = ["Controlar é só pelo VNC direto (túnel), como no UltraVNC.", "Quando o VNC não abre, a janela mostra o motivo exato: túnel fora do ar, login não confirmado, VNC do painel sem resposta ou recusando a conexão.", "Com o agente 9.2, o PC da empresa testa o túnel a cada 3 min e abre um novo sozinho se ele parar de responder."];
+const NOVIDADES = ["VNC pela rede da empresa: dentro da empresa, o Controlar fala direto com o agente, sem passar pela internet. Funciona mesmo com a rede bloqueando o túnel da Cloudflare.", "A central testa os caminhos ao mesmo tempo (este computador, rede da empresa e internet) e usa o que responder.", "Na primeira vez em outro computador, o Controlar pede para autorizar o certificado do agente (uma vez só)."];
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -1898,9 +1900,10 @@ function fecharVnc(){
   $("#ctrlVnc").innerHTML = "";
 }
 // O controle é só pelo VNC direto. Se não abrir, a janela diz o motivo e oferece tentar de novo.
-function falhaVnc(txt){
+function falhaVnc(txt, autorizar){
   fecharVnc();
   $("#ctrlVnc").hidden = true; $("#ctrlFalha").hidden = false; $("#ctrlFalhaTxt").textContent = txt;
+  $("#vncAutorizar").hidden = !autorizar; if (autorizar) $("#vncAutorizar").href = autorizar;
   $("#vncCad").disabled = true; ctrlStatus("");
 }
 async function abrirVnc(d){
@@ -1908,27 +1911,31 @@ async function abrirVnc(d){
   $("#ctrlFalha").hidden = true; $("#ctrlVnc").hidden = false; $("#vncCad").disabled = true;
   if (!d) return;
   if (d.kind !== "vnc" || !d.has_vnc) return falhaVnc("Este painel não tem VNC cadastrado. Cadastre o VNC em Editar painel para controlar o computador.");
-  ctrlStatus("Conectando ao VNC…", true);
-  let base = null, token = null;
+  ctrlStatus("Procurando o caminho até o agente…", true);
+  let cfg = null, token = null;
   try {
     const { data } = await sb.from("agent_keys").select("vnc_url").eq("id", 1).limit(1);
-    base = data && data[0] && data[0].vnc_url;
+    cfg = caminhosVnc(data && data[0] && data[0].vnc_url);
     const { data: ses } = await sb.auth.getSession(); token = ses && ses.session && ses.session.access_token;
   } catch (e) {}
   if (ctrlId !== d.id) return;
   if (!token) return falhaVnc("Sua sessão expirou. Saia e entre de novo na central.");
-  if (!base) return falhaVnc("O túnel do VNC ainda não está aberto no PC da empresa. Confira se o agente está ligado, atualizado (9.0 ou mais novo) e com internet.");
+  if (!cfg) return falhaVnc("O agente do PC da empresa ainda não publicou o VNC. Confira se ele está ligado e atualizado (9.5 ou mais novo).");
   let RFB;
   try { RFB = await carregarNoVnc(); } catch (e) { return falhaVnc("Não foi possível carregar o visualizador VNC (cdn.jsdelivr.net). Confira a internet deste computador."); }
+  const op = await escolherCaminho(cfg);
   if (ctrlId !== d.id) return;
+  if (!op) return semCaminho(cfg);
+  ctrlStatus(`Conectando ao VNC (${op.nome})…`, true);
+  const base = op.http;
   const alvo = $("#ctrlVnc"); alvo.innerHTML = "";
-  const url = base.replace(/^http/, "ws") + "/vnc?painel=" + encodeURIComponent(d.id);
+  const url = op.ws + "/vnc?painel=" + encodeURIComponent(d.id);
   const v = vnc = new RFB(alvo, url, { wsProtocols: ["binary", "t." + token], shared: true });
   v.scaleViewport = true; v.qualityLevel = 7; v.compressionLevel = 2; v.focusOnClick = true;
   let conectou = false, recusa = "";
   const desiste = setTimeout(async () => { if (!conectou && vnc === v) falhaVnc("O VNC não respondeu em 15 s. " + await diagnosticoTunel(base)); }, 15000);
   v.addEventListener("securityfailure", e => { recusa = (e.detail && e.detail.reason) || ""; });
-  v.addEventListener("connect", () => { conectou = true; vncTentativas = 0; clearTimeout(desiste); $("#vncCad").disabled = false; ctrlStatus("Conectado ao VNC."); v.focus(); });
+  v.addEventListener("connect", () => { conectou = true; vncTentativas = 0; clearTimeout(desiste); $("#vncCad").disabled = false; ctrlStatus(`Conectado ao VNC (${op.nome}).`); v.focus(); });
   v.addEventListener("disconnect", e => {
     clearTimeout(desiste);
     if (vnc !== v || !$("#dlgCtrl").open) return;
@@ -1941,19 +1948,58 @@ async function abrirVnc(d){
     diagnosticoTunel(base).then(t => { if (ctrlId === d.id && !vnc) falhaVnc("O VNC não abriu. " + t); });
   });
 }
-// Quando o VNC não abre sem motivo: testa o túnel (agente 9.2+ responde em /saude).
+// Caminhos até a ponte do agente: este PC (127.0.0.1), a rede da empresa (HTTPS com certificado próprio) e o
+// túnel da Cloudflare (internet). A central testa todos ao mesmo tempo e usa o primeiro da lista que responder.
+function caminhosVnc(bruto){
+  if (!bruto) return null;
+  let c = null;
+  if (String(bruto).trim().startsWith("{")) { try { c = JSON.parse(bruto); } catch (e) { return null; } }
+  else c = { tunel: bruto };
+  const op = [];
+  if (c.porta_local) op.push({ nome: "neste computador", http: `http://127.0.0.1:${c.porta_local}`, ws: `ws://127.0.0.1:${c.porta_local}` });
+  for (const ip of c.lan || []) op.push({ nome: "rede da empresa", ip, http: `https://${ip}:${c.porta_lan}`, ws: `wss://${ip}:${c.porta_lan}` });
+  if (c.tunel) op.push({ nome: "pela internet", http: c.tunel, ws: c.tunel.replace(/^http/, "ws") });
+  return op.length ? { op, lan: c.lan || [], porta_lan: c.porta_lan, tunel: c.tunel } : null;
+}
+async function responde(url, ms){
+  try {
+    const r = await Promise.race([fetch(url + "/saude", { cache: "no-store" }), new Promise((_, n) => setTimeout(() => n(0), ms))]);
+    return r.ok;
+  } catch (e) { return false; }
+}
+let caminhoBom = null;  // o último que funcionou (vai primeiro na próxima vez)
+async function escolherCaminho(cfg){
+  const lista = [...cfg.op].sort((a, b) => (b.http === caminhoBom) - (a.http === caminhoBom));
+  const ok = await Promise.all(lista.map(o => responde(o.http, 5000)));
+  const op = lista.find((o, i) => ok[i]) || null;
+  if (op) caminhoBom = op.http;
+  return op;
+}
+function semCaminho(cfg){
+  if (cfg.lan.length) {
+    const ip = cfg.lan[0];
+    return falhaVnc("Não consegui chegar ao agente pela rede da empresa nem pela internet.\n\n" +
+      "Se este computador está na rede da empresa, autorize uma vez: clique em \"Autorizar o VNC neste navegador\". " +
+      "Na aba que abrir, clique em \"Avançado\" e depois em \"Continuar para " + ip + "\". Quando aparecer {\"ok\": true}, " +
+      "feche a aba e clique em Tentar de novo.\n\nSe o Chrome perguntar se o site pode acessar dispositivos da rede local, clique em Permitir.",
+      `https://${ip}:${cfg.porta_lan}/saude`);
+  }
+  falhaVnc(cfg.tunel ? "O túnel do VNC não responde e o agente é antigo (sem o VNC pela rede da empresa). Atualize o agente para a versão 9.5."
+    : "O agente ainda não abriu o VNC. Confira se ele está ligado e atualizado (9.5 ou mais novo).");
+}
+// Quando o VNC não abre sem motivo: testa o caminho usado (o agente responde em /saude).
 async function diagnosticoTunel(base){
   const espera = ms => new Promise((_, nao) => setTimeout(() => nao(new Error("tempo")), ms));
   try {
     const r = await Promise.race([fetch(base + "/saude", { cache: "no-store" }), espera(8000)]);
     if (r.ok) return "O túnel e o agente responderam; o problema está entre o PC da empresa e o VNC do painel. Veja o histórico do painel ou o agente.log.";
-    return `O túnel respondeu com erro ${r.status}: a ponte do VNC não está rodando no PC da empresa. Reinicie o agente.`;
+    return `O caminho até o agente respondeu com erro ${r.status}: a ponte do VNC não está rodando no PC da empresa. Reinicie o agente.`;
   } catch (e) {}
   try {
     await Promise.race([fetch(base + "/saude", { cache: "no-store", mode: "no-cors" }), espera(8000)]);
-    return "O túnel responde, mas o agente do PC da empresa é antigo e não informa o motivo. Atualize o agente (versão 9.2) e tente de novo.";
+    return "O agente responde, mas é antigo e não informa o motivo. Atualize o agente e tente de novo.";
   } catch (e) {
-    return "O túnel do VNC não responde: o endereço publicado pelo agente saiu do ar. Reinicie o agente no PC da empresa (o agente 9.2 abre um túnel novo sozinho em até 10 min).";
+    return "O agente parou de responder no meio da conexão. Clique em Tentar de novo.";
   }
 }
 $("#vncCad").onclick = () => { if (vnc) vnc.sendCtrlAltDel(); };
