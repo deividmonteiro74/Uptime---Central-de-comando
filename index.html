@@ -870,9 +870,9 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.7 (15/12)";
+const VERSAO = "8.8 (15/12)";
 // O que mudou nesta versão: aparece na janela de atualização de quem ainda está na versão anterior.
-const NOVIDADES = ["Controlar agora é só pelo VNC direto (túnel): mouse, teclado, rolagem e Ctrl+Alt+Del, como no UltraVNC. O modo antigo, com imagem e botões de teclas, saiu.", "Se o VNC não abrir, a janela diz o motivo e tem o botão Tentar de novo. Se a conexão cair no meio do uso, a central reconecta sozinha."];
+const NOVIDADES = ["Controlar é só pelo VNC direto (túnel), como no UltraVNC.", "Quando o VNC não abre, a janela mostra o motivo exato: túnel fora do ar, login não confirmado, VNC do painel sem resposta ou recusando a conexão.", "Com o agente 9.2, o PC da empresa testa o túnel a cada 3 min e abre um novo sozinho se ele parar de responder."];
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -1925,17 +1925,36 @@ async function abrirVnc(d){
   const url = base.replace(/^http/, "ws") + "/vnc?painel=" + encodeURIComponent(d.id);
   const v = vnc = new RFB(alvo, url, { wsProtocols: ["binary", "t." + token], shared: true });
   v.scaleViewport = true; v.qualityLevel = 7; v.compressionLevel = 2; v.focusOnClick = true;
-  let conectou = false;
-  const desiste = setTimeout(() => { if (!conectou && vnc === v) falhaVnc("O VNC não respondeu em 15 s. O túnel pode ter mudado de endereço ou o computador do painel está desligado."); }, 15000);
+  let conectou = false, recusa = "";
+  const desiste = setTimeout(async () => { if (!conectou && vnc === v) falhaVnc("O VNC não respondeu em 15 s. " + await diagnosticoTunel(base)); }, 15000);
+  v.addEventListener("securityfailure", e => { recusa = (e.detail && e.detail.reason) || ""; });
   v.addEventListener("connect", () => { conectou = true; vncTentativas = 0; clearTimeout(desiste); $("#vncCad").disabled = false; ctrlStatus("Conectado ao VNC."); v.focus(); });
   v.addEventListener("disconnect", e => {
     clearTimeout(desiste);
     if (vnc !== v || !$("#dlgCtrl").open) return;
-    const motivo = (e.detail && e.detail.reason) || "";
+    vnc = null;  // já desconectou: não chama disconnect de novo
     // conexão que caiu no meio do uso: reconecta sozinha até 2 vezes
-    if (conectou && vncTentativas < 2) { vncTentativas++; vnc = null; ctrlStatus("A conexão caiu; reconectando…", true); return setTimeout(() => { if (ctrlId === d.id) abrirVnc(d); }, 1500); }
-    falhaVnc(conectou ? "A conexão com o VNC caiu." : "O VNC não abriu" + (motivo ? `: ${motivo}.` : ". Confira se o computador do painel está ligado e com o UltraVNC aberto."));
+    if (conectou && vncTentativas < 2) { vncTentativas++; ctrlStatus("A conexão caiu; reconectando…", true); return setTimeout(() => { if (ctrlId === d.id) abrirVnc(d); }, 1500); }
+    if (conectou) return falhaVnc("A conexão com o VNC caiu.");
+    if (recusa) return falhaVnc("O VNC não abriu: " + recusa.replace(/\.?$/, "."));
+    falhaVnc("Conferindo o motivo…");
+    diagnosticoTunel(base).then(t => { if (ctrlId === d.id && !vnc) falhaVnc("O VNC não abriu. " + t); });
   });
+}
+// Quando o VNC não abre sem motivo: testa o túnel (agente 9.2+ responde em /saude).
+async function diagnosticoTunel(base){
+  const espera = ms => new Promise((_, nao) => setTimeout(() => nao(new Error("tempo")), ms));
+  try {
+    const r = await Promise.race([fetch(base + "/saude", { cache: "no-store" }), espera(8000)]);
+    if (r.ok) return "O túnel e o agente responderam; o problema está entre o PC da empresa e o VNC do painel. Veja o histórico do painel ou o agente.log.";
+    return `O túnel respondeu com erro ${r.status}: a ponte do VNC não está rodando no PC da empresa. Reinicie o agente.`;
+  } catch (e) {}
+  try {
+    await Promise.race([fetch(base + "/saude", { cache: "no-store", mode: "no-cors" }), espera(8000)]);
+    return "O túnel responde, mas o agente do PC da empresa é antigo e não informa o motivo. Atualize o agente (versão 9.2) e tente de novo.";
+  } catch (e) {
+    return "O túnel do VNC não responde: o endereço publicado pelo agente saiu do ar. Reinicie o agente no PC da empresa (o agente 9.2 abre um túnel novo sozinho em até 10 min).";
+  }
 }
 $("#vncCad").onclick = () => { if (vnc) vnc.sendCtrlAltDel(); };
 $("#vncDeNovo").onclick = () => { vncTentativas = 0; abrirVnc(devices.find(x => x.id === ctrlId)); };
