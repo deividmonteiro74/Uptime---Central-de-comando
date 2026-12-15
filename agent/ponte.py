@@ -318,25 +318,42 @@ def parar_tunel():
             pass
 
 
+PROTOCOLO_TUNEL = os.environ.get("TUNEL_PROTOCOLO", "http2")  # http2 passa em firewall de empresa; quic usa UDP 7844
+
+
 def _rodar_tunel():
+    """Abre o túnel rápido e só publica o endereço depois que a Cloudflare confirma a conexão
+    ("Registered tunnel connection"). O endereço aparece antes disso, e publicar cedo demais deixava a central
+    tentando um túnel que nunca chegou a ligar (por exemplo, com UDP bloqueado na rede da empresa)."""
     _matar_tunel_antigo()
     while True:
         try:
             if not os.path.exists(CLOUDFLARED):
                 _baixar_cloudflared()
-            p = subprocess.Popen([CLOUDFLARED, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{PORTA}"],
+            p = subprocess.Popen([CLOUDFLARED, "tunnel", "--no-autoupdate", "--protocol", PROTOCOLO_TUNEL,
+                                  "--url", f"http://127.0.0.1:{PORTA}"],
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                                  creationflags=SEM_JANELA)
             _estado["tunel"] = p
             os.makedirs(os.path.dirname(PID_TUNEL), exist_ok=True)
             open(PID_TUNEL, "w").write(str(p.pid))
+            pendente, erros, aberto = None, 0, time.time()
             for linha in p.stdout:
                 m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", linha)
-                if m and m.group(0) != _estado["url"]:
-                    _estado["url"] = m.group(0)
+                if m:
+                    pendente = m.group(0)
+                if "Registered tunnel connection" in linha and pendente and pendente != _estado["url"]:
+                    _estado["url"] = pendente
                     _estado["aberta_em"] = time.time()
                     _cfg["publicar"](_estado["url"])
-                    _cfg["log"](f"VNC na central ligado (túnel {_estado['url']}).")
+                    _cfg["log"](f"VNC na central ligado (túnel {_estado['url']}, conexão confirmada pela Cloudflare).")
+                    threading.Thread(target=_testar_de_fora, args=(_estado["url"],), daemon=True).start()
+                elif " ERR " in linha and erros < 5:
+                    erros += 1
+                    _cfg["log"]("Túnel do VNC: " + linha.split(" ERR ", 1)[1].strip()[:220])
+                if not _estado["url"] and time.time() - aberto > 90 and erros >= 5:
+                    _cfg["log"]("O túnel do VNC não conseguiu se conectar à Cloudflare em 90 s; fechando para tentar de novo.")
+                    p.terminate()
             p.wait()
             _cfg["log"]("O túnel do VNC fechou; reabrindo em 15 s.")
         except Exception as e:
@@ -348,6 +365,24 @@ def _rodar_tunel():
         except Exception:
             pass
         time.sleep(15)
+
+
+def _testar_de_fora(url):
+    """Testa o túnel do jeito que a central faz (pela internet), para o log dizer se ele funciona mesmo."""
+    for espera in (20, 40, 60):
+        time.sleep(espera)
+        if _estado.get("url") != url:
+            return
+        try:
+            r = requests.get(url + "/saude", timeout=20)
+            if r.status_code == 200:
+                _cfg["log"]("Túnel do VNC testado pela internet: respondendo. O Controlar da central já pode ser usado.")
+                return
+            erro = f"HTTP {r.status_code}"
+        except Exception as e:
+            erro = type(e).__name__
+    _cfg["log"](f"Túnel do VNC testado pela internet: sem resposta ({erro}). A rede da empresa pode estar bloqueando "
+                f"o *.trycloudflare.com; o agente vai abrir outro túnel em alguns minutos.")
 
 
 def _vigiar_tunel():
