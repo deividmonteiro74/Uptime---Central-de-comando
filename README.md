@@ -1,4 +1,4 @@
-# Uptime – Central de controle (v8.2)
+# Uptime – Central de controle (v9.0)
 
 Central para acompanhar os painéis de monitoramento (computadores e Smart TVs) pelo PC ou pelo celular.
 
@@ -16,7 +16,7 @@ O agente fica no PC da empresa porque só ele enxerga os painéis na rede local.
 | Sala de painéis | O mural 3D ocupa a tela inteira e envolve quem olha. Arraste para ver os lados, clique numa tela para abrir o painel lateral com prévia, detalhes e ações; clique de novo para ampliar. Também há a visão em lista. |
 | Controle remoto | Nos computadores com VNC, o administrador clica em **Controlar**: toca num ponto da tela para clicar, digita texto e usa teclas (Enter, Esc, F5, Alt+Tab…). Cada ação leva alguns segundos e a tela se atualiza sozinha. Operadores só veem. Exige rodar `supabase/controle_remoto.sql`. |
 | Registro da sessão | O painel lateral lista o que aconteceu desde que você entrou: painel que caiu, que voltou, comandos enviados e o resultado. |
-| Login, perfis, cadastro, troca de senha | O primeiro usuário vira Administrador. Cadastro e troca de senha em janelas próprias. |
+| Login, perfis, cadastro, troca de senha | O primeiro usuário vira Administrador. Perfis: Administrador (tudo), Técnico (controla o VNC e liga/desliga TVs, sem cadastrar nem excluir) e Operador (só acompanha). Novos usuários são criados pela central, em Usuários e perfis (precisa do `supabase/atualizacao_17-12.sql`). |
 | Status em tempo real | O agente testa cada painel a cada 30 s. |
 | Tela dos VNC | Captura a cada 90 s (a cada 3 s no modo ao vivo). Clique na imagem para ampliar. |
 | **Login automático na plataforma** | O agente abre a página do monitoramento num navegador invisível (o Edge do Windows), percebe a tela de login, preenche usuário e senha sozinho e guarda a sessão. |

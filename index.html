@@ -83,6 +83,14 @@ button,input,select{font:inherit;color:inherit}
 .field-in{background:#0a1222;border:1px solid var(--line);border-radius:var(--r-control);padding:10px 12px;width:100%}
 .field-in:focus{border-color:var(--amber);outline:none}
 .err{color:var(--bad);font-size:13.5px;min-height:20px;margin:0}
+.perfis{margin:-4px 0 0;padding-left:18px;color:var(--mute);font-size:13.5px;line-height:1.5}
+.perfis b{color:var(--ink);font-weight:650}
+.novo-user{border:1px solid var(--line,#26324a);border-radius:var(--r-control,10px);padding:14px 16px 12px;margin:4px 0 0;display:grid;gap:10px}
+.novo-user legend{padding:0 6px;font-weight:650}
+.novo-user .hint{margin:0}
+.nu-grid{display:grid;grid-template-columns:1.4fr 1fr .8fr;gap:10px}
+.nu-acts{display:flex;gap:10px;justify-content:flex-end}
+@media (max-width:640px){.nu-grid{grid-template-columns:1fr}}
 .mark{display:inline-flex;align-items:center;gap:12px}
 .mark .word{font-stretch:125%;font-weight:820;font-size:21px;letter-spacing:-.02em;display:inline-flex;align-items:center;gap:10px}
 .mark .sub{color:var(--mute);font-size:var(--t-small)}
@@ -770,8 +778,23 @@ details.fgroup.flat{padding-top:14px}
 <dialog id="dlgUsers">
   <form class="dlg" method="dialog">
     <h3>Usuários e perfis</h3>
-    <p>Para criar alguém novo, adicione em Authentication › Users no Supabase. Aqui você define se a pessoa é administradora ou operadora.</p>
+    <ul class="perfis">
+      <li><b>Administrador</b>: tudo, inclusive cadastrar, editar e excluir painéis, senhas, horário automático e usuários.</li>
+      <li><b>Técnico</b>: controla os computadores pelo VNC e liga e desliga as TVs. Não cadastra, não edita e não exclui nada.</li>
+      <li><b>Operador</b>: só acompanha o mural, a lista, as TVs e o histórico.</li>
+    </ul>
     <table><thead><tr><th>E-mail</th><th>Perfil</th></tr></thead><tbody id="users"></tbody></table>
+    <fieldset class="novo-user">
+      <legend>Criar um usuário</legend>
+      <div class="nu-grid">
+        <div class="field"><label for="nuEmail">E-mail</label><input id="nuEmail" type="email" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label for="nuSenha">Senha provisória</label><input id="nuSenha" autocomplete="new-password" spellcheck="false" placeholder="mínimo 8 caracteres"></div>
+        <div class="field"><label for="nuPerfil">Perfil</label><select id="nuPerfil"><option value="operator">Operador</option><option value="tecnico">Técnico</option><option value="admin">Administrador</option></select></div>
+      </div>
+      <p class="hint">A senha vai trancada direto para o PC da empresa, que cria a conta. Passe o e-mail e a senha à pessoa; ela troca a senha depois, dentro da central.</p>
+      <p class="err" id="nuErr" role="alert"></p>
+      <div class="nu-acts"><button class="btn quiet" type="button" id="nuGerar">Gerar uma senha</button><button class="btn primary" type="button" id="nuCriar">Criar usuário</button></div>
+    </fieldset>
     <div class="dlg-acts"><button class="btn">Fechar</button></div>
   </form>
 </dialog>
@@ -872,9 +895,9 @@ details.fgroup.flat{padding-top:14px}
 // Os dados do projeto vêm do config.js (recomendado). Sem ele, cole aqui (Project Settings › API Keys).
 // Use a Publishable key (sb_publishable_...), que é pública por design. A antiga anon key (eyJ...) também funciona.
 // NUNCA coloque aqui a Secret key (sb_secret_...).
-const VERSAO = "8.9 (15/12)";
+const VERSAO = "9.0 (17/12)";
 // O que mudou nesta versão: aparece na janela de atualização de quem ainda está na versão anterior.
-const NOVIDADES = ["VNC pela rede da empresa: dentro da empresa, o Controlar fala direto com o agente, sem passar pela internet. Funciona mesmo com a rede bloqueando o túnel da Cloudflare.", "A central testa os caminhos ao mesmo tempo (este computador, rede da empresa e internet) e usa o que responder.", "Na primeira vez em outro computador, o Controlar pede para autorizar o certificado do agente (uma vez só)."];
+const NOVIDADES = ["Perfil novo: Técnico. Controla os computadores pelo VNC e liga e desliga as TVs, sem cadastrar, editar ou excluir nada.", "Usuários e perfis: crie um usuário direto pela central, com e-mail, senha provisória e perfil, sem abrir o Supabase.", "VNC pela rede da empresa: dentro da empresa, o Controlar fala direto com o agente, sem passar pela internet."];
 try { document.getElementById("credit").textContent = `Criado por Deivid M. Monteiro. Versão ${VERSAO}`; } catch (e) {}
 const CFG = window.UPTIME_CONFIG || {};
 const SUPABASE_URL = CFG.url || "COLE_AQUI_A_URL_DO_PROJETO";
@@ -1089,6 +1112,9 @@ let tick = null, loadT = null, booted = false, rot = 0, maxRot = 0, angles = {},
 const urlCache = {}; const prevState = {}; const events = [];
 
 const isAdmin = () => me && me.role === "admin";
+// Técnico: controla os computadores (VNC) e liga/desliga as TVs, sem cadastrar, editar ou excluir nada.
+const podeControlar = () => me && (me.role === "admin" || me.role === "tecnico");
+const PERFIL = { admin: "administrador", tecnico: "técnico", operator: "operador" };
 const typeLabel = d => d.kind === "vnc" ? "Computador com VNC" : d.kind === "pc" ? "Computador sem VNC" : `Smart TV${d.brand ? " " + BRAND[d.brand] : ""}`;
 function when(iso){
   if (!iso) return "Nenhuma ainda";
@@ -1285,7 +1311,7 @@ function linhaLista(d){
   const fx = prob ? correcao(d) : null, at = prob && desde[d.id] && desde[d.id].at;
   const tvs = d.kind === "tv" ? d.tv_status : d.tv_address ? d.tv_status : null;
   const acao = fx ? `<button class="btn sm fix" type="button" data-lfix="${fx.act}" data-id="${d.id}">${fx.txt}</button>`
-    : isAdmin() && d.kind === "vnc" && d.has_vnc && d.status === "online" ? `<button class="btn sm" type="button" data-lfix="control" data-id="${d.id}">Controlar</button>` : "";
+    : podeControlar() && d.kind === "vnc" && d.has_vnc && d.status === "online" ? `<button class="btn sm" type="button" data-lfix="control" data-id="${d.id}">Controlar</button>` : "";
   const disp = na ? `<span class="barra"><i class="${na.frac < .9 ? "baixa" : na.frac < .99 ? "media" : ""}" style="width:${Math.round(na.frac * 100)}%"></i></span>${pct(na.frac)}${na.quedas ? `<small>${na.quedas} ${na.quedas === 1 ? "queda" : "quedas"}</small>` : ""}` : "…";
   return `<tr class="pick${d.id === selId ? " sel" : ""}${prob ? " problema" : ""}" data-id="${d.id}" tabindex="0">
     <td class="lt-img">${th ? `<img src="${esc(th)}" alt="" loading="lazy">` : `<span class="lt-sem"></span>`}</td>
@@ -1391,8 +1417,8 @@ function renderPanel(){
     ? `<button class="btn primary" data-act="open_tv" data-id="${id}">Abrir na TV</button><button class="btn" data-act="screenshot" data-id="${id}">Atualizar prévia</button><button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`
     : pc
     ? (d.monitor_url ? `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar prévia</button>` : "") + `<button class="btn${d.monitor_url ? "" : " primary"}" data-act="check" data-id="${id}">Testar conexão</button>`
-    : `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar tela</button>${isAdmin() && d.enabled ? `<button class="btn" data-act="control" data-id="${id}">Controlar</button>` : ""}<button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`;
-  if (isAdmin() && d.enabled && (tv || d.tv_address || d.tv2_address)) $("#pMain").insertAdjacentHTML("beforeend",
+    : `<button class="btn primary" data-act="screenshot" data-id="${id}">Atualizar tela</button>${podeControlar() && d.enabled && d.has_vnc ? `<button class="btn" data-act="control" data-id="${id}">Controlar</button>` : ""}<button class="btn" data-act="check" data-id="${id}">Testar conexão</button>`;
+  if (podeControlar() && d.enabled && (tv || d.tv_address || d.tv2_address)) $("#pMain").insertAdjacentHTML("beforeend",
     tvOff(d) || (tv && d.status === "offline") ? `<button class="btn" data-act="tv_on" data-id="${id}">Ligar TV</button>` : `<button class="btn" data-act="tv_off" data-id="${id}">Desligar TV</button>`);
   const soUm = d.kind === "vnc" && d.monitors === 2 && aspecto[d.id] && aspecto[d.id] <= 2.4;
   const nota = tv && !c ? "A tela de uma Smart TV não pode ser copiada pela rede (Samsung e LG não permitem). A prévia é a página desta TV aberta no PC da empresa, a cada 3 minutos, e a central confere se a TV está com a página na tela."
@@ -1426,7 +1452,7 @@ function renderHud(){
     (ativo ? "O PC da empresa está respondendo" : "Confira se o agente está rodando no PC da empresa");
   const comTv = devices.filter(d => d.enabled && (d.kind === "tv" || d.tv_address || d.tv2_address));
   $("#btnOpenAll").hidden = !devices.some(d => d.kind === "tv" && d.enabled && d.monitor_url);
-  $("#btnTvOnAll").hidden = $("#btnTvOffAll").hidden = !(isAdmin() && comTv.length);
+  $("#btnTvOnAll").hidden = $("#btnTvOffAll").hidden = !(podeControlar() && comTv.length);
   $("#btnHorario").hidden = !isAdmin();
   $("#tvsVazio").hidden = !(isAdmin() && !comTv.length);
   $("#btnTvs").hidden = true;  // as ações das TVs ficam na aba TVs
@@ -1563,7 +1589,7 @@ const desdeTxt = at => at ? "Desde " + quando(at).replace("Hoje ", "hoje às ").
 function marcarCiente(id){ const d = devices.find(x => x.id === id); if (d) { ciente[d.id] = stateOf(d)[1]; logEvent(`${d.name}: marcado como ciente`); renderAlertas(); renderProb(); } }
 // A ação que resolve o problema mais comum de cada painel (o botão vermelho do alerta).
 function correcao(d){
-  const [, label] = stateOf(d), adm = isAdmin();
+  const [, label] = stateOf(d), adm = podeControlar();
   if (adm && (tvOff(d) || (d.kind === "tv" && d.status === "offline"))) return { act: "tv_on", txt: d.tv2_address && label === "TVs desligadas" ? "Ligar as TVs" : "Ligar TV" };
   if (label === "TV fora da página") return { act: "open_tv", txt: "Abrir a página" };
   if (adm && d.kind === "vnc" && d.status === "online" && d.has_vnc) return { act: "control", txt: "Controlar" };
@@ -2006,7 +2032,7 @@ $("#vncCad").onclick = () => { if (vnc) vnc.sendCtrlAltDel(); };
 $("#vncDeNovo").onclick = () => { vncTentativas = 0; abrirVnc(devices.find(x => x.id === ctrlId)); };
 
 function openCtrl(id){
-  if (!isAdmin()) return;
+  if (!podeControlar()) return;
   ctrlId = id; selId = id; vncTentativas = 0; vncAtivo = true;
   $("#dlgCtrl").showModal(); updateCtrl(); pingLive(true);
   abrirVnc(devices.find(x => x.id === id));
@@ -2235,10 +2261,10 @@ let lastPing = { id: null, t: 0 }, semFast = false;
 async function pingLive(force){
   renderLive();
   const d = liveTarget();
-  const alvoRt = d && isAdmin() ? d.id : null;  // tempo real é só para administradores (o canal é privado)
+  const alvoRt = d && podeControlar() ? d.id : null;  // tempo real: Administrador e Técnico (o canal é privado)
   if (alvoRt !== telaId) { vigiar(alvoRt); if (!alvoRt) renderPanel(); }
   if (!d) return;
-  const fast = isAdmin() && !(vncAtivo && d.id === ctrlId), chave = d.id + (fast ? ":fast" : "");
+  const fast = podeControlar() && !(vncAtivo && d.id === ctrlId), chave = d.id + (fast ? ":fast" : "");
   if (!force && lastPing.id === chave && Date.now() - lastPing.t < 8000) return;  // a tela muda a cada 3 s; o aviso basta a cada 10
   lastPing = { id: chave, t: Date.now() };
   const row = { device_id: d.id, until: new Date(Date.now() + 25000).toISOString(), ...(semFast ? {} : { fast }) };
@@ -2360,8 +2386,40 @@ async function loadUsers(){
   const { data } = await sb.from("profiles").select("*").order("email");
   $("#users").innerHTML = (data || []).map(u => `<tr><td>${esc(u.email)}</td><td>
     <select data-user="${u.id}" ${u.id === me.id ? "disabled title=\"Você não pode mudar o seu próprio perfil\"" : ""} aria-label="Perfil de ${esc(u.email)}">
-    <option value="operator" ${u.role === "operator" ? "selected" : ""}>Operador</option><option value="admin" ${u.role === "admin" ? "selected" : ""}>Administrador</option></select></td></tr>`).join("");
+    ${["operator", "tecnico", "admin"].map(r => `<option value="${r}" ${u.role === r ? "selected" : ""}>${PERFIL[r][0].toUpperCase() + PERFIL[r].slice(1)}</option>`).join("")}</select></td></tr>`).join("");
 }
+function gerarSenha(){
+  const letras = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  const n = crypto.getRandomValues(new Uint32Array(10));
+  return Array.from(n, x => letras[x % letras.length]).join("");
+}
+["#nuEmail", "#nuSenha"].forEach(q => $(q).addEventListener("input", () => { $("#nuErr").textContent = ""; }));
+$("#nuGerar").onclick = () => { $("#nuSenha").value = gerarSenha(); $("#nuSenha").focus(); };
+$("#nuCriar").onclick = async () => {
+  const email = $("#nuEmail").value.trim().toLowerCase(), senha = $("#nuSenha").value, role = $("#nuPerfil").value, err = $("#nuErr");
+  err.textContent = "";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return (err.textContent = "Escreva um e-mail válido.");
+  if (senha.length < 8) return (err.textContent = "A senha provisória precisa ter pelo menos 8 caracteres.");
+  const b = $("#nuCriar"); b.disabled = true; b.textContent = "Criando…";
+  try {
+    const ciphertext = await sealed({ senha });
+    const { data, error } = await sb.from("user_requests").insert({ email, role, ciphertext }).select("id").single();
+    if (error) throw new Error(/user_requests|schema cache/.test(error.message) ? "rode no Supabase o arquivo supabase/atualizacao_17-12.sql e tente de novo." : error.message);
+    // o agente cria a conta em poucos segundos e anota o resultado
+    let r = null;
+    for (let i = 0; i < 30 && !(r && r.status !== "pendente"); i++) {
+      await new Promise(ok => setTimeout(ok, 1500));
+      r = (await sb.from("user_requests").select("status,message").eq("id", data.id).single()).data;
+    }
+    if (!r || r.status === "pendente") throw new Error("o PC da empresa não respondeu em 45 s. Confira se o agente está ligado e atualizado (9.6 ou mais novo); o pedido fica guardado e é feito quando ele voltar.");
+    if (r.status === "erro") throw new Error(r.message || "o Supabase recusou.");
+    toast(`Usuário ${email} criado como ${PERFIL[role]}.`);
+    $("#nuEmail").value = $("#nuSenha").value = ""; $("#nuPerfil").value = "operator";
+    await loadUsers();
+  } catch (e) {
+    err.textContent = "Usuário não criado: " + e.message;
+  } finally { b.disabled = false; b.textContent = "Criar usuário"; }
+};
 $("#btnUsers").onclick = async () => { $("#menuMe").hidden = true; await loadUsers(); $("#dlgUsers").showModal(); };
 $("#users").addEventListener("change", async e => {
   const { error } = await sb.from("profiles").update({ role: e.target.value }).eq("id", e.target.dataset.user);
@@ -2406,8 +2464,9 @@ function renderTvs(){
     ? `<b>${todas.length} ${todas.length === 1 ? "TV cadastrada" : "TVs cadastradas"}</b>: ${ligadas} ${ligadas === 1 ? "ligada" : "ligadas"}, ${desl} ${desl === 1 ? "desligada" : "desligadas"}${todas.length - ligadas - desl ? `, ${todas.length - ligadas - desl} sem leitura` : ""}.`
     : "Nenhuma TV cadastrada ainda. Para uma TV ligada num computador: clique no computador, depois em Editar, e preencha o IP da TV. Para uma Smart TV sozinha: Novo painel › Smart TV.";
   $("#tvHorTxt").textContent = textoHorario();
-  $("#tvActs").hidden = !isAdmin() || !todas.length;
-  const adm = isAdmin();
+  $("#tvActs").hidden = !podeControlar() || !todas.length;
+  $("#tvActs [data-tvall=horario]").hidden = !isAdmin();
+  const adm = podeControlar();
   const html = lista.map(t => {
     const off = t.d.enabled === false;
     const acoes = !adm || off ? "" : `${t.st === "on" ? `<button class="btn sm" type="button" data-tvacao="tv_off" data-id="${t.d.id}">Desligar</button>`
@@ -2553,7 +2612,7 @@ async function conferirAgente(){
       const txt = `Atualização automática do agente: ${a.update_msg}`;
       if (avisoFechado !== txt) mostrarAviso(txt, false, true);
     } else if ($("#avisoTxt").textContent.startsWith("Atualização automática do agente")) $("#aviso").hidden = true;
-    $("#meTxt").textContent = `${me.email}, ${isAdmin() ? "administrador" : "operador"}. Central versão ${VERSAO}` +
+    $("#meTxt").textContent = `${me.email}, ${PERFIL[me.role] || "operador"}. Central versão ${VERSAO}` +
       (a.agent_version ? `, agente versão ${a.agent_version}.` : ".");
   } catch (e) {}
 }
@@ -2615,7 +2674,7 @@ async function start(user){
   me = data || { id: user.id, email: user.email, role: "operator" };
   Net.stop(); clearInterval(clockT);
   $("#room").hidden = true; $("#app").hidden = false;
-  $("#meTxt").textContent = `${me.email}, ${isAdmin() ? "administrador" : "operador"}. Central versão ${VERSAO}.`;
+  $("#meTxt").textContent = `${me.email}, ${PERFIL[me.role] || "operador"}. Central versão ${VERSAO}.`;
   $("#btnNew").hidden = $("#btnUsers").hidden = $("#btnLoginDef").hidden = !isAdmin();
   let v = "wall"; try { v = localStorage.getItem("uptime_view") || "wall"; } catch (e) {}
   view = v; $("#stage").hidden = v !== "wall"; $("#listview").hidden = v !== "list";
