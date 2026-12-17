@@ -73,7 +73,7 @@ def _intervalo(nome, novo, antigo):
 
 CHECK_EVERY = int(_intervalo("CHECK_INTERVAL", 20, 30))        # testar a conexão de cada painel
 SHOT_EVERY = int(_intervalo("SHOT_INTERVAL", 30, 90))          # capturar a tela dos VNC
-VERSAO_AGENTE = "9.5"  # sobe junto com o versao.json a cada versão
+VERSAO_AGENTE = "9.6"  # sobe junto com o versao.json a cada versão
 PREVIEW_EVERY = int(os.environ.get("PREVIEW_INTERVAL", 180))   # prévia das TVs
 COMMAND_EVERY = float(_intervalo("COMMAND_INTERVAL", 2, 4))   # procurar comandos da central
 DEVICES_EVERY = int(os.environ.get("DEVICES_INTERVAL", 60))    # reler a lista de painéis
@@ -1740,6 +1740,56 @@ def processar_caixa(k, devs_all):
     return feitos
 
 
+_usuarios_sem_tabela = [0.0]  # até quando não procurar pedidos (o SQL de 17/12 ainda não foi rodado)
+PERFIS = {"admin": "administrador", "tecnico": "técnico", "operator": "operador"}
+
+
+def processar_usuarios(k):
+    """Cria as contas pedidas pela central (Usuários e perfis › Criar um usuário). A senha provisória chega
+    trancada com a chave do agente; ela é usada uma vez no Supabase e apagada do pedido."""
+    if time.time() < _usuarios_sem_tabela[0]:
+        return 0
+    r = requests.get(f"{URL}/rest/v1/user_requests?status=eq.pendente&select=id,email,role,ciphertext&order=created_at&limit=10",
+                     headers=H, timeout=20)
+    if r.status_code in (400, 404):  # tabela ainda não existe
+        _usuarios_sem_tabela[0] = time.time() + 600
+        return 0
+    r.raise_for_status()
+    feitos = 0
+    for it in r.json():
+        email, role = it["email"].strip().lower(), it["role"]
+        try:
+            senha = abrir_segredo(k, it["ciphertext"])["senha"] if it.get("ciphertext") else None
+            if not senha:
+                raise ValueError("o pedido chegou sem a senha.")
+            c = requests.post(f"{URL}/auth/v1/admin/users", headers={**H, "Content-Type": "application/json"}, timeout=20,
+                              json={"email": email, "password": senha, "email_confirm": True})
+            if c.status_code >= 300:
+                try:
+                    corpo = c.json()
+                except ValueError:
+                    corpo = {}
+                txt = corpo.get("msg") or corpo.get("message") or corpo.get("error_description") or c.text[:160]
+                if corpo.get("error_code") == "email_exists" or "already" in str(txt).lower():
+                    txt = "já existe um usuário com este e-mail. Mude o perfil dele na lista acima."
+                elif corpo.get("error_code") == "weak_password" or "password" in str(txt).lower():
+                    txt = f"o Supabase recusou a senha ({txt}). Use uma senha mais forte."
+                raise ValueError(txt)
+            uid = c.json()["id"]
+            requests.post(f"{URL}/rest/v1/profiles", timeout=20,
+                          headers={**H, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates"},
+                          json={"id": uid, "email": email, "role": role}).raise_for_status()
+            rest("PATCH", f"user_requests?id=eq.{it['id']}",
+                 json={"status": "feito", "ciphertext": None, "message": f"Criado como {PERFIS.get(role, role)}."})
+            log(f"Usuário novo criado pela central: {email} ({PERFIS.get(role, role)}).")
+            feitos += 1
+        except Exception as e:
+            msg = str(e) if isinstance(e, ValueError) else f"erro no PC da empresa ({type(e).__name__})."
+            rest("PATCH", f"user_requests?id=eq.{it['id']}", json={"status": "erro", "ciphertext": None, "message": msg})
+            log(f"Não consegui criar o usuário {email}: {msg}")
+    return feitos
+
+
 def sincronizar_indicadores(devs_all):
     """Mostra na central se cada equipamento tem senha no cofre (inclusive as guardadas direto no PC)."""
     for x in devs_all:
@@ -1978,6 +2028,10 @@ def main():
                         devs_all, ultima_lista = recarregar(), t
                 except Exception as e:
                     log(f"Caixa de senhas: {e}")
+                try:
+                    processar_usuarios(chave)
+                except Exception as e:
+                    log(f"Pedidos de usuário novo: {e}")
             # os comandos rodam no laco_comandos (linha própria); aqui só entrega a lista atualizada
             _compart["devs_all"], _compart["recarregar"] = devs_all, recarregar
             if not _compart.get("linha"):

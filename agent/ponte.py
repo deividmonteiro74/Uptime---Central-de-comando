@@ -61,7 +61,7 @@ def admin_do_token(token):
             u = r.json()
             p = requests.get(f"{_cfg['url']}/rest/v1/profiles?id=eq.{u['id']}&select=role", headers=_cfg["headers"],
                              timeout=10).json()
-            if p and p[0].get("role") == "admin":
+            if p and p[0].get("role") in ("admin", "tecnico"):  # Técnico também controla pelo VNC
                 res = (u["id"], u.get("email") or "")
         else:
             _cfg["log"](f"VNC no navegador: o Supabase não confirmou o login da central (HTTP {r.status_code}).")
@@ -171,7 +171,7 @@ async def _atender(ws):
     token = next((p[2:] for p in protos if p.startswith("t.")), None)
     quem = await asyncio.to_thread(admin_do_token, token)
     if not quem:
-        await _recusar(ws, "A ponte não confirmou seu login de administrador. Saia e entre de novo na central.")
+        await _recusar(ws, "A ponte não confirmou seu login (só Administrador e Técnico controlam). Saia e entre de novo na central.")
         return
     d = next((x for x in _cfg["paineis"]() if x["id"] == painel), None)
     if not d or d.get("kind") != "vnc" or not d.get("address"):
